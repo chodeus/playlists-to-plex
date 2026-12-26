@@ -6,19 +6,21 @@ import { DEFAULT_MATCH_FILTERS, DEFAULT_SEARCH_APPROACHES, DEFAULT_TEXT_PROCESSI
 import type { SavedItem } from '@spotify-to-plex/shared-types/spotify/SavedItem';
 
 type PlexSong = { key: string; title: string; artist: string; album: string };
-const { plex, loadSpotifyData, putPlexPlaylist } = vi.hoisted(() => ({ plex: { songs: [] as PlexSong[], down: false }, loadSpotifyData: vi.fn(), putPlexPlaylist: vi.fn() }));
+const { plex, loadSpotifyData, putPlexPlaylist } = vi.hoisted(() => ({ plex: { songs: [] as PlexSong[], down: false, asked: [] as string[], onSearch: () => { /* set by a test */ } }, loadSpotifyData: vi.fn(), putPlexPlaylist: vi.fn() }));
 
 // The search, the match rules, the saved matches and the state files are real; Plex answers its search as the real one does
 vi.mock('@spotify-to-plex/http-client/AxiosRequest', () => ({ AxiosRequest: { get: vi.fn(async (url: string) => {
+    const { pathname, searchParams } = new URL(url);
+    const query = searchParams.get('query')?.toLowerCase() ?? '';
+    plex.asked.push(query);
+    plex.onSearch();
     if (plex.down)
         throw new Error('connect ECONNREFUSED');
 
-    const { pathname, searchParams } = new URL(url);
     if (pathname !== '/hubs/search')
         return { data: { MediaContainer: { size: 0 } } };
 
-    const query = searchParams.get('query')?.toLowerCase() ?? '';
-    const Metadata = plex.songs.filter(({ title }) => query.includes(title.toLowerCase())).map(({ key, title, artist, album }) => (
+    const Metadata = plex.songs.filter(({ title }) => query.includes(title.toLowerCase().split(' ')[0]!)).map(({ key, title, artist, album }) => (
         { key, guid: `plex://track/${key}`, title, duration: 200_000, parentTitle: album, grandparentTitle: artist }
     ));
 
@@ -59,6 +61,8 @@ beforeEach(() => {
     write('playlists_sync_state.json', { rock: { synced_at: YESTERDAY, missing: missing('Anthem') }, dance: { synced_at: YESTERDAY, missing: missing('Midnight') } });
     plex.songs = [];
     plex.down = false;
+    plex.asked = [];
+    plex.onSearch = () => { /* nothing */ };
     putPlexPlaylist.mockReset();
     loadSpotifyData.mockReset().mockImplementation(async (uri: string) => {
         const title = songs[uri.split(':')[2] ?? ''] ?? '';
@@ -98,6 +102,85 @@ describe('a playlist that is not due', () => {
         expect(loaded()).toEqual([]);
         expect(read('playlists_sync_state.json').rock.synced_at).toBe(YESTERDAY);
         expect(stillMissing()).toEqual({ rock: [sp('Anthem')], dance: [sp('Midnight')] });
+    });
+});
+
+describe('the search for songs that arrived', () => {
+    const askedFor = () => ['one', 'two', 'three', 'four', 'five'].filter(title => plex.asked.some(query => query.includes(title)));
+    const misses = (rock: string[], dance: string[]) => {
+        const entry = (titles: string[]) => ({ synced_at: YESTERDAY, missing: { ...missing(''), slskd: titles.map(listed) } });
+        write('playlists_sync_state.json', { rock: entry(rock), dance: entry(dance) });
+    };
+
+    it('ends for the whole run once Plex has not answered for three songs in a row', async () => {
+        plex.down = true;
+        misses(['one', 'two'], ['three', 'four', 'five']);
+
+        await syncPlaylists(false);
+
+        expect(askedFor()).toEqual(['one', 'two', 'three']);
+    });
+
+    it('goes on after songs that Plex answers for', async () => {
+        misses(['one', 'two'], ['three', 'four', 'five']);
+
+        await syncPlaylists(false);
+
+        expect(askedFor()).toEqual(['one', 'two', 'three', 'four', 'five']);
+    });
+
+    it('asks once for a song that two playlists miss, and syncs both when it is there', async () => {
+        misses(['one'], ['one']);
+        await syncPlaylists(false);
+        const once = plex.asked.length;
+        plex.asked = [];
+        misses(['one'], []);
+        await syncPlaylists(false);
+        expect(once).toBe(plex.asked.length);
+
+        plex.songs = [inPlex('one')];
+        misses(['one'], ['one']);
+        await syncPlaylists(false);
+        expect(loaded()).toEqual(['spotify:playlist:rock', 'spotify:playlist:dance']);
+    });
+
+    // Plex's title and artist are not quite Spotify's: only the album makes it a match
+    it('finds a song by the album of its last sync, and so does the sync it starts, while Spotify gives no album', async () => {
+        const artist = 'Swedish House Mafia';
+        plex.songs = [{ ...inPlex('Anthem (Extended)', `${artist} vs. Knife Party`), album: 'Until Now' }];
+        write('playlists_sync_state.json', { rock: { synced_at: YESTERDAY, missing: { ...missing('Anthem'), lidarr: [{ artist_name: artist, album_name: 'Until Now', spotify_album_id: sp('album') }], slskd: [{ ...listed('Anthem'), artist_name: artist, album_name: 'Until Now' }] } } });
+        write('spotify_saved_items.json', [playlist('rock')]);
+        loadSpotifyData.mockImplementation(async (uri: string) => (
+            { title: uri, image: '', tracks: [{ id: sp('Anthem'), title: 'Anthem', album: 'Unknown Album', album_id: 'unknown', artists: [artist], duration_ms: 200_000 }] }
+        ));
+
+        await syncPlaylists(false);
+
+        expect(loaded()).toEqual(['spotify:playlist:rock']);
+        expect(stillMissing().rock).toEqual([]);
+    });
+
+    it('does not sync a playlist that was removed while it looked for its songs', async () => {
+        plex.songs = [inPlex('Anthem')];
+        plex.onSearch = () => { write('spotify_saved_items.json', [playlist('dance')]) };
+
+        await syncPlaylists(false);
+
+        expect(putPlexPlaylist).not.toHaveBeenCalled();
+    });
+
+    it('finds a song that Plex has under its second artist', async () => {
+        loadSpotifyData.mockImplementation(async (uri: string) => (
+            { title: uri, image: '', tracks: [{ id: sp('Anthem'), title: 'Anthem', album: 'Album', album_id: sp('album'), artists: ['Band', 'Guest'], duration_ms: 200_000 }] }
+        ));
+        await syncPlaylists(true, playlist('rock'));
+        loadSpotifyData.mockClear();
+        plex.songs = [inPlex('Anthem', 'Guest')];
+
+        await syncPlaylists(false);
+
+        expect(loaded()).toEqual(['spotify:playlist:rock']);
+        expect(stillMissing().rock).toEqual([]);
     });
 });
 

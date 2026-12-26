@@ -7,7 +7,7 @@ import { getNestedSyncLogsForType } from "../utils/getNestedSyncLogsForType";
 import { clearSyncTypeLogs } from "../utils/clearSyncTypeLogs";
 import { hasNothingEnrolled } from "../utils/hasNothingEnrolled";
 import { syncRun } from "../utils/syncRun";
-import { arrivedSong } from "../utils/arrivedSong";
+import { arrivedSongFinder } from "../utils/arrivedSongFinder";
 import { loadSpotifyData } from "../utils/loadSpotifyData";
 import { loadExternalPlaylist } from "@spotify-to-plex/shared-utils/sources/loadExternalPlaylist";
 import { putPlexPlaylist } from "../utils/putPlexTracks";
@@ -35,7 +35,7 @@ export async function syncPlaylists(force = process.argv.slice(2).includes("forc
 }
 
 /** Whether the playlist syncs in this run: its interval has passed, or Plex now has a song that its last sync missed. */
-async function isDue({ id, title, sync_interval }: SavedItem, syncState: ReturnType<typeof openSyncState>, config: PlexMusicSearchConfig) {
+async function isDue({ id, title, sync_interval }: SavedItem, syncState: ReturnType<typeof openSyncState>, findArrived: ReturnType<typeof arrivedSongFinder>) {
     let days = Number(sync_interval)
     if (isNaN(days))
         days = 0;
@@ -45,7 +45,7 @@ async function isDue({ id, title, sync_interval }: SavedItem, syncState: ReturnT
     if (!nextSync)
         return true;
 
-    const song = await arrivedSong(config, syncState.missingSongs(id));
+    const song = await findArrived(syncState.missingSongs(id));
     if (song)
         console.log(`Syncing ${title} before its interval has passed: Plex now has "${song.track_name}"`)
     else
@@ -95,6 +95,7 @@ async function runPlaylists(force: boolean, only?: SavedItem) {
 
         const plexSearchConfig = await loadSearchConfig(settings.uri, settings.token);
         const syncState = openSyncState(PLAYLISTS_STATE_FILE)
+        const findArrived = arrivedSongFinder(plexSearchConfig)
         const lastMissing = syncState.missingTrackIds()
         const lastLists = syncState.lastLists()
 
@@ -104,15 +105,17 @@ async function runPlaylists(force: boolean, only?: SavedItem) {
             // Update progress
             thisRun.progress(i + 1, inRun.length);
 
+            const listed = inRun[i];
+            if (!listed || (!force && !await isDue(listed, syncState, findArrived)))
+                continue;
+
             // Read anew: the Plex playlist of one removed since the run began may be another item's by now
-            const item = getSavedPlaylists().toSyncPlaylists.find(({ id }) => id === inRun[i]?.id);
+            const item = getSavedPlaylists().toSyncPlaylists.find(({ id }) => id === listed.id);
             if (!item)
                 continue;
 
             const { id, title, uri, user } = item;
             const plexTarget = plexTargetOf(item);
-            if (!force && !await isDue(item, syncState, plexSearchConfig))
-                continue;
 
             //////////////////////////////////
             // Load Plex playlist
@@ -137,7 +140,9 @@ async function runPlaylists(force: boolean, only?: SavedItem) {
                 // A blank saved title would leave the playlist or collection with no readable name in Plex
                 const plexTitle = title?.trim() ? title : data.title
 
-                const { result, standIns, searched } = await matchPlaylistTracks(plexSearchConfig, data.tracks)
+                // With the album of its last sync where Spotify gave none: a match can depend on it
+                const tracks = data.tracks.map(track => underLastAlbum(track, lastLists))
+                const { result, standIns, searched } = await matchPlaylistTracks(plexSearchConfig, tracks)
                 const items = plexItemsFor(result, standIns)
 
                 ////////////
@@ -161,7 +166,7 @@ async function runPlaylists(force: boolean, only?: SavedItem) {
                 if (unsearched.length > 0)
                     console.log(`Plex or MusicBrainz did not answer for ${unsearched.length} tracks; they keep their status from the last sync`)
 
-                const missingTracks = findMissingTracks(searched, result, lastMissing, standIns).map(track => underLastAlbum(track, lastLists))
+                const missingTracks = findMissingTracks(searched, result, lastMissing, standIns)
                 if (missingTracks.length > 0)
                     console.log(`Missing ${missingTracks.length} tracks`)
 

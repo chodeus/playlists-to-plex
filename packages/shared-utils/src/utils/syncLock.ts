@@ -168,7 +168,7 @@ export const SCHEDULED_WAIT_MS = 30 * 60_000;
  * returns undefined without starting. The lock is released however the run ends.
  */
 export async function runExclusive<T>(name: string, run: () => Promise<T>, waitMs = 0): Promise<T | undefined> {
-    const release = await waitForLock(name, waitMs);
+    const release = acquire(name) ?? (waitMs > 0 ? await waitForLock(name, waitMs) : undefined);
     if (!release) {
         console.log(`The ${name} sync is already running; not starting another`);
 
