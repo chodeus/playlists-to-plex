@@ -6,7 +6,7 @@ import { getSavedPlaylists } from "../utils/getSavedPlaylists";
 import { getNestedSyncLogsForType } from "../utils/getNestedSyncLogsForType";
 import { clearSyncTypeLogs } from "../utils/clearSyncTypeLogs";
 import { hasNothingEnrolled } from "../utils/hasNothingEnrolled";
-import { runLog } from "../utils/runLog";
+import { syncRun } from "../utils/syncRun";
 import { arrivedSong } from "../utils/arrivedSong";
 import { loadSpotifyData } from "../utils/loadSpotifyData";
 import { loadExternalPlaylist } from "@spotify-to-plex/shared-utils/sources/loadExternalPlaylist";
@@ -20,7 +20,7 @@ import { getSettings } from "@spotify-to-plex/plex-config/functions/getSettings"
 import { findMissingTracks } from "../utils/findMissingTracks";
 import { emptyMissingLists, missingListsFor, underLastAlbum, writeMissingLists } from "../utils/missingLists";
 import { PLAYLISTS_STATE_FILE, clearSyncState, openSyncState } from "../utils/syncState";
-import { runExclusive } from "@spotify-to-plex/shared-utils/utils/syncLock";
+import { runExclusive, SCHEDULED_WAIT_MS } from "@spotify-to-plex/shared-utils/utils/syncLock";
 import { ensurePlexConnection } from "@spotify-to-plex/plex-helpers/utils/ensurePlexConnection";
 import { withoutHandMatched } from "../utils/handMatches";
 import type { PlexMusicSearchConfig } from "@spotify-to-plex/plex-music-search/types/PlexMusicSearchConfig";
@@ -30,8 +30,8 @@ import type { SavedItem } from "@spotify-to-plex/shared-types/spotify/SavedItem"
 
 /** Syncs every enrolled playlist that is due, or that misses a song Plex has now; force syncs them all, and only just that one, whatever their interval. */
 export async function syncPlaylists(force = process.argv.slice(2).includes("force"), only?: SavedItem) {
-    // A second start while a run is going - two clicks, or by hand during the scheduled run - ends at once
-    return runExclusive('playlists', () => runPlaylists(force, only));
+    // A second start by hand while a run is going ends at once; the scheduled run, which forces nothing, waits its turn
+    return runExclusive('playlists', () => runPlaylists(force, only), force ? 0 : SCHEDULED_WAIT_MS);
 }
 
 /** Whether the playlist syncs in this run: its interval has passed, or Plex now has a song that its last sync missed. */
@@ -67,8 +67,8 @@ async function loadSearchConfig(uri: string, token: string): Promise<PlexMusicSe
 }
 
 async function runPlaylists(force: boolean, only?: SavedItem) {
-    const log = runLog('playlists', only);
-    log.start();
+    const thisRun = syncRun('playlists', only);
+    thisRun.start();
 
     try {
 
@@ -98,11 +98,11 @@ async function runPlaylists(force: boolean, only?: SavedItem) {
         const lastMissing = syncState.missingTrackIds()
         const lastLists = syncState.lastLists()
 
-        const inRun = only ? toSyncPlaylists.filter(({ id }) => id === only.id) : toSyncPlaylists
+        const inRun = thisRun.itemsOf(toSyncPlaylists)
 
         for (let i = 0; i < inRun.length; i++) {
             // Update progress
-            log.progress(i + 1, inRun.length);
+            thisRun.progress(i + 1, inRun.length);
 
             // Read anew: the Plex playlist of one removed since the run began may be another item's by now
             const item = getSavedPlaylists().toSyncPlaylists.find(({ id }) => id === inRun[i]?.id);
@@ -191,10 +191,10 @@ async function runPlaylists(force: boolean, only?: SavedItem) {
         if (lists)
             writeMissingLists('track', lists)
 
-        log.complete();
+        thisRun.complete();
     } catch (e: unknown) {
         const message = e instanceof Error ? e.message : 'Unknown error';
-        log.error(message);
+        thisRun.error(message);
         throw e;
     }
 }

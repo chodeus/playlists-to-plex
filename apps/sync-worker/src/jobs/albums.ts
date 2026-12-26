@@ -6,13 +6,13 @@ import { getSavedAlbums } from "../utils/getSavedAlbums";
 import { getNestedSyncLogsForType } from "../utils/getNestedSyncLogsForType";
 import { clearSyncTypeLogs } from "../utils/clearSyncTypeLogs";
 import { hasNothingEnrolled } from "../utils/hasNothingEnrolled";
-import { runLog } from "../utils/runLog";
+import { syncRun } from "../utils/syncRun";
 import { loadSpotifyData } from "../utils/loadSpotifyData";
 import { getSettings } from "@spotify-to-plex/plex-config/functions/getSettings";
 import { emptyMissingLists, missingAlbumListsFor, writeMissingLists } from "../utils/missingLists";
 import { ALBUMS_STATE_FILE, clearSyncState, openSyncState } from "../utils/syncState";
 import { RateLimitExceededError } from "@spotify-to-plex/shared-utils/spotify/RateLimitExceededError";
-import { runExclusive } from "@spotify-to-plex/shared-utils/utils/syncLock";
+import { runExclusive, SCHEDULED_WAIT_MS } from "@spotify-to-plex/shared-utils/utils/syncLock";
 import { ensurePlexConnection } from "@spotify-to-plex/plex-helpers/utils/ensurePlexConnection";
 import { withoutHandMatched } from "../utils/handMatches";
 import type { SavedItem } from "@spotify-to-plex/shared-types/spotify/SavedItem";
@@ -20,8 +20,8 @@ import type { SavedItem } from "@spotify-to-plex/shared-types/spotify/SavedItem"
 
 /** Syncs every enrolled album that is due; force syncs them all, and only just that one, whatever their interval. */
 export async function syncAlbums(force = process.argv.slice(2).includes("force"), only?: SavedItem) {
-    // A second start while a run is going - two clicks, or by hand during the scheduled run - ends at once
-    return runExclusive('albums', () => runAlbums(force, only));
+    // A second start by hand while a run is going ends at once; the scheduled run, which forces nothing, waits its turn
+    return runExclusive('albums', () => runAlbums(force, only), force ? 0 : SCHEDULED_WAIT_MS);
 }
 
 /** Loads one album after the other. After one that Spotify limits, the next asks once: waiting for each would hold up the whole sync. */
@@ -39,8 +39,8 @@ function albumLoader() {
 }
 
 async function runAlbums(force: boolean, only?: SavedItem) {
-    const log = runLog('albums', only);
-    log.start();
+    const thisRun = syncRun('albums', only);
+    thisRun.start();
 
     try {
 
@@ -68,7 +68,7 @@ async function runAlbums(force: boolean, only?: SavedItem) {
         const syncState = openSyncState(ALBUMS_STATE_FILE)
         const loadAlbum = albumLoader()
 
-        const inRun = only ? toSyncAlbums.filter(({ id }) => id === only.id) : toSyncAlbums
+        const inRun = thisRun.itemsOf(toSyncAlbums)
 
         for (let i = 0; i < inRun.length; i++) {
             const item = inRun[i];
@@ -76,7 +76,7 @@ async function runAlbums(force: boolean, only?: SavedItem) {
                 continue;
 
             // Update progress
-            log.progress(i + 1, inRun.length);
+            thisRun.progress(i + 1, inRun.length);
 
             const { id, title, uri, user, sync_interval } = item;
             let days = Number(sync_interval)
@@ -160,10 +160,10 @@ async function runAlbums(force: boolean, only?: SavedItem) {
         if (lists)
             writeMissingLists('album', lists)
 
-        log.complete();
+        thisRun.complete();
     } catch (e: unknown) {
         const message = e instanceof Error ? e.message : 'Unknown error';
-        log.error(message);
+        thisRun.error(message);
         throw e;
     }
 }

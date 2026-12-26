@@ -5,10 +5,11 @@ import { getNestedSyncLogsForType } from "./getNestedSyncLogsForType";
 import { startSyncType } from "./startSyncType";
 import { updateSyncTypeProgress } from "./updateSyncTypeProgress";
 
-/** Where a run says how it goes: the job's own log, or for a run of one item only that item's. The job's says how the last run of them all went. */
-export function runLog(type: 'albums' | 'playlists', only?: SavedItem) {
+/** Which items a run takes and which log it writes: all of them and the job's own, or one item and that item's. */
+export function syncRun(type: 'albums' | 'playlists', only?: SavedItem) {
     if (!only)
         return {
+            itemsOf: (enrolled: SavedItem[]) => enrolled,
             start: () => { startSyncType(type) },
             progress: (current: number, total: number) => { updateSyncTypeProgress(type, current, total) },
             complete: () => { completeSyncType(type) },
@@ -18,6 +19,7 @@ export function runLog(type: 'albums' | 'playlists', only?: SavedItem) {
     const nothing = () => { /* the item's own log says it */ };
 
     return {
+        itemsOf: (enrolled: SavedItem[]) => enrolled.filter(({ id }) => id === only.id),
         start: nothing,
         progress: nothing,
         complete: nothing,

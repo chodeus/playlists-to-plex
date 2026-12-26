@@ -118,6 +118,27 @@ describe('a sync of one playlist', () => {
         expect(read('sync_type_log.json')).toMatchObject(LAST_RUN);
     });
 
+    it('holds back the nightly run until it ends, and ends a second start by hand at once', async () => {
+        plex.songs = [inPlex('Anthem')];
+        const load = loadSpotifyData.getMockImplementation()!;
+        let answer = () => { /* set once the first sync asks for its songs */ };
+        loadSpotifyData.mockImplementationOnce(async (uri: string) => {
+            await new Promise<void>(resolve => { answer = resolve });
+
+            return load(uri);
+        });
+
+        const byHand = syncPlaylists(true, playlist('dance'));
+        await vi.waitFor(() => { expect(loaded()).toHaveLength(1) });
+        const nightly = syncPlaylists(false);
+        await syncPlaylists(true);
+        expect(loaded()).toEqual(['spotify:playlist:dance']);
+
+        answer();
+        await Promise.all([byHand, nightly]);
+        expect(loaded()).toEqual(['spotify:playlist:dance', 'spotify:playlist:rock']);
+    });
+
     it('says on the playlist why it could not start', async () => {
         write('plex.json', {});
 
