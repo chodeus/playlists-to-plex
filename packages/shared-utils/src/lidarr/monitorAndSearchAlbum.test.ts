@@ -137,7 +137,7 @@ describe('monitorAndSearchAlbum', () => {
 
             expect(putMock).not.toHaveBeenCalled();
             expect(searched()).toBe(true);
-            expect(outcome.message).toBe("Album already monitored, Spotify's release is not in Lidarr's list, search triggered");
+            expect(outcome.message).toBe("Album already monitored, the playlist's edition is not in Lidarr's list, search triggered");
         });
 
         it('does not update an album already pinned to it', async () => {
@@ -171,7 +171,7 @@ describe('monitorAndSearchAlbum', () => {
             expect(putMock).toHaveBeenCalledTimes(1);
             expect(putMock.mock.calls[0]?.[1]).toMatchObject({ monitored: true, anyReleaseOk: true, releases: pinnedToSpotify });
             expect(searched()).toBe(true);
-            expect(outcome.message).toBe("Album already monitored, Spotify's release unpinned, search triggered");
+            expect(outcome.message).toBe("Album already monitored, the playlist's edition unpinned, search triggered");
         });
 
         it('leaves a release picked by hand pinned', async () => {

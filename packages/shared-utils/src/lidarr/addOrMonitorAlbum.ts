@@ -18,7 +18,7 @@ export type LidarrAddSettings = {
     root_folder_path: string;
     quality_profile_id: number;
     metadata_profile_id: number;
-    /** Pin Spotify's release (see LidarrSettings); off unless set. */
+    /** Pin the playlist's edition (see LidarrSettings); off unless set. */
     pin_spotify_release?: boolean;
 };
 
@@ -68,10 +68,10 @@ export async function addToLidarr(lidarrAlbum: LidarrLookupResult, found: FoundR
     return { ...added, ok: added.result === 'added' || added.result === 'existing' };
 }
 
-/** Pin Spotify's release when known and pinning is on or no other release will do, then monitor the album and search. */
+/** Pin the store's release when known and pinning is on or no other release will do, then monitor the album and search. */
 export async function pinAndSearch(lidarrAlbum: LidarrLookupResult, found: FoundRelease, settings: LidarrAddSettings, apiKey: string, result: AddOrMonitorOutcome['result']): Promise<AddOrMonitorOutcome> {
     // Off by default: the download comes from slskd, Deezer or Tidal, not Spotify, and a pin to
-    // Spotify's edition makes Lidarr refuse the same album in another edition
+    // the store's edition makes Lidarr refuse the same album in another edition
     const release = found.releaseId ? { id: found.releaseId, pin: !!settings.pin_spotify_release, required: !!found.releaseRequired } : undefined;
 
     // Its own read decides the pin and says what happened, even if the wait gave up just before Lidarr finished

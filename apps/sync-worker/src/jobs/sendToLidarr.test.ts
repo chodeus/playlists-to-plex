@@ -157,7 +157,7 @@ describe('syncLidarr with albums that are new to Lidarr', () => {
         const ids = sent.map((_, i) => `${i}aawyAB9vmqN3uQ7FjRGT`);
         writeFileSync(join(dir, 'missing_albums_lidarr.json'), JSON.stringify(sent.map(({ name }, i) => ({ artist_name: 'Artist', album_name: name, spotify_album_id: ids[i] }))));
         writeFileSync(join(dir, 'album_musicbrainz_links.json'), JSON.stringify(sent.map((item, i) => (
-            { spotify_album_id: ids[i], musicbrainz_release_group_id: groupOf(item), musicbrainz_artist_id: artistOf(item), musicbrainz_release_id: item.release ?? null, musicbrainz_release_required: !!item.required, cached_at: Date.now() }
+            { spotify_album_id: ids[i], musicbrainz_release_group_id: groupOf(item), musicbrainz_artist_id: artistOf(item), musicbrainz_release_id: item.release ?? null, musicbrainz_release_required: !!item.required, edition_asked: true, cached_at: Date.now() }
         ))));
 
         const state = { done: false };
@@ -308,6 +308,19 @@ describe('syncLidarr with albums that are new to Lidarr', () => {
         await vi.advanceTimersByTimeAsync(MINUTE);
 
         expect([...albums.values()].map(({ title, monitored, anyReleaseOk }) => ({ title, monitored, anyReleaseOk }))).toEqual([{ title: 'Had', monitored: true, anyReleaseOk: false }, { title: 'New', monitored: true, anyReleaseOk: false }]);
+    });
+
+    it('searches one of two editions of an album: a second pin would have Lidarr refuse what the first search downloads', async () => {
+        const sent = [{ name: 'Onyx', artist: 'ar', group: 'rg-onyx', release: 'rel-standard' }, { name: 'Onyx (Deluxe)', artist: 'ar', group: 'rg-onyx', release: 'rel-deluxe' }];
+        const { searches } = fakeLidarr(sent);
+
+        await sync(sent);
+
+        expect(searches.map(({ selected, anyReleaseOk }) => ({ selected, anyReleaseOk }))).toEqual([{ selected: 'rel-standard', anyReleaseOk: false }]);
+        expect(logged().map(({ album_name, status, error }) => ({ album_name, status, error }))).toEqual([
+            { album_name: 'Onyx', status: 'success', error: 'Album already monitored, the wanted release selected, search triggered' },
+            { album_name: 'Onyx (Deluxe)', status: 'success', error: 'Not searched: this run already searched another edition of this album, and Lidarr holds one release per album' }
+        ]);
     });
 
     // The original is first on the list; searched first, its download would no longer fit the remix's pin

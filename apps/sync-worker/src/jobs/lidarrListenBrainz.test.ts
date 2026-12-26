@@ -55,9 +55,12 @@ describe('syncLidarr with an album from a ListenBrainz playlist', () => {
             if (url.includes('musicbrainz.org/ws/2/url') && !spotifyLinked)
                 throw Object.assign(new Error('Request failed with status code 404'), { isAxiosError: true, response: { status: 404, headers: {} } });
 
-            // The Spotify URL MusicBrainz has on file for the same release
-            if (url.includes('musicbrainz.org/ws/2/url'))
-                return { data: { relations: [{ direction: 'backward', 'target-type': 'release', release: { id: RELEASE, title: releaseTitle } }] } };
+            // The store's URL MusicBrainz has on file for the same release: asked for several, it answers with a list
+            if (url.includes('musicbrainz.org/ws/2/url')) {
+                const onFile = { resource: new URL(url).searchParams.get('resource'), relations: [{ direction: 'backward', 'target-type': 'release', release: { id: RELEASE, title: releaseTitle } }] };
+
+                return { data: new URL(url).searchParams.getAll('resource').length > 1 ? { urls: [onFile] } : onFile };
+            }
 
             if (url.includes('musicbrainz.org'))
                 return { data: { id: RELEASE, title: releaseTitle, status: 'Official', 'release-group': { id: 'rg-unleashed', title: 'Unleashed' }, 'artist-credit': [{ artist: { id: 'ar' } }] } };
@@ -101,9 +104,12 @@ describe('syncLidarr with an album from a ListenBrainz playlist', () => {
         expect(logged()).toEqual([{ album_name: title, status: 'success', error: message }]);
     }, 20_000);
 
-    // The saved Spotify album is the one a pin to Spotify's edition goes by
-    it("pins Spotify's edition when a saved Spotify album lists the album too", async () => {
-        writeFileSync(join(dir, 'missing_albums_lidarr.json'), JSON.stringify([{ artist_name: 'Skillet', album_name: EDITION, spotify_album_id: SPOTIFY_ALBUM }]));
+    // The store's id is the one a pin to its edition goes by
+    it.each([
+        ["Spotify's edition when a saved Spotify album lists the album too", 'missing_albums_lidarr.json', SPOTIFY_ALBUM],
+        ["Apple Music's edition of an album from its playlist", 'missing_tracks_lidarr.json', '1440935467']
+    ])('pins %s', async (_case, file, albumId) => {
+        writeFileSync(join(dir, file), JSON.stringify([{ artist_name: 'Skillet', album_name: EDITION, spotify_album_id: albumId }]));
 
         await syncLidarr();
 

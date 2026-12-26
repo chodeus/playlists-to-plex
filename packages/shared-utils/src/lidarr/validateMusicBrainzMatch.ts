@@ -14,6 +14,13 @@ function numbersIn(title: string) {
 const THRESHOLD = 0.8;
 const similar = (a: string, b: string) => compareTitles(a, b).similarity >= THRESHOLD;
 
+type Credit = { name?: string; artist?: { name?: string } };
+
+/** Every name a MusicBrainz artist credit goes by: as credited there, and the artist's own. */
+export function creditedNames(credits: Credit[] = []) {
+    return credits.flatMap(credit => [credit.name, credit.artist?.name]).filter((name): name is string => !!name);
+}
+
 /** Whether a MusicBrainz release group is the album, judging artist and album each on their own. */
 export function validateMusicBrainzMatch(artistName: string, albumName: string, mbArtistNames: string[], mbAlbumName: string, mbSecondaryTypes: string[] = []) {
     // Any credited name will do: collaborators come in any order, and a renamed act is credited under either name

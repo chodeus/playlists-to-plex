@@ -9,6 +9,7 @@ import { updateSyncTypeProgress } from "../utils/updateSyncTypeProgress";
 
 // For the whole run: searches already in Lidarr's queue can hold its refreshes up for most of an hour
 const REFRESH_WAIT_MS = 60 * 60_000;
+const OTHER_EDITION_MESSAGE = 'Not searched: this run already searched another edition of this album, and Lidarr holds one release per album';
 
 /** An album looked up in MusicBrainz and Lidarr; its log is finished once it is sent. */
 export type ResolvedAlbum = { album: LidarrAlbumData; albumLog: LidarrSyncLog; lidarrAlbum: LidarrLookupResult; release: FoundRelease };
@@ -39,14 +40,31 @@ export async function sendToLidarr(resolved: ResolvedAlbum[], settings: LidarrAd
             await waitForRefreshes(settings.url, apiKey, deadline);
     }
 
+    await searchAdded(added, settings, apiKey);
+
+    return albums.map(({ albumLog }) => albumLog);
+}
+
+/** Pins and searches the added albums. Of an album's editions a run pins the first only: a second pin would make Lidarr refuse what the first search downloads. */
+async function searchAdded(added: Map<ResolvedAlbum, AddOrMonitorOutcome['result']>, settings: LidarrAddSettings, apiKey: string) {
     let searched = 0;
+    const editions = new Map<string, string>();
 
     for (const [item, result] of added) {
         updateSyncTypeProgress('lidarr', ++searched, added.size);
-        await finish(item, await pinAndSearch(item.lidarrAlbum, item.release, settings, apiKey, result).catch(failed));
-    }
 
-    return albums.map(({ albumLog }) => albumLog);
+        const { lidarrAlbum: { foreignAlbumId }, release: { releaseId, releaseRequired } } = item;
+        const pinned = editions.get(foreignAlbumId);
+        if (releaseId && !releaseRequired && pinned && pinned !== releaseId) {
+            await finish(item, { result, ok: true, message: OTHER_EDITION_MESSAGE });
+            continue;
+        }
+
+        const outcome = await pinAndSearch(item.lidarrAlbum, item.release, settings, apiKey, result).catch(failed);
+        await finish(item, outcome);
+        if (settings.pin_spotify_release && releaseId && outcome.ok)
+            editions.set(foreignAlbumId, releaseId);
+    }
 }
 
 /** The release groups sent per Lidarr artist, a required release's aside. */
