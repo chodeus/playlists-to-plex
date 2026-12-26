@@ -1,3 +1,4 @@
+import { describeHttpError } from '@spotify-to-plex/http-client/describeHttpError';
 import { SearchResponse } from "@spotify-to-plex/plex-music-search/types/SearchResponse";
 import { getMusicSearchConfig } from "@spotify-to-plex/music-search/functions/getMusicSearchConfig";
 import { matchAlbumTracks } from "./matchAlbumTracks";
@@ -13,6 +14,7 @@ import { loadSpotifyData } from "../utils/loadSpotifyData";
 import { getSettings } from "@spotify-to-plex/plex-config/functions/getSettings";
 import { emptyMissingLists, missingAlbumListsFor, writeMissingLists } from "../utils/missingLists";
 import { ALBUMS_STATE_FILE, clearSyncState, openSyncState } from "../utils/syncState";
+import { RateLimitExceededError } from "@spotify-to-plex/shared-utils/spotify/RateLimitExceededError";
 import { runExclusive } from "@spotify-to-plex/shared-utils/utils/syncLock";
 import { ensurePlexConnection } from "@spotify-to-plex/plex-helpers/utils/ensurePlexConnection";
 import { withoutHandMatched } from "../utils/handMatches";
@@ -24,14 +26,29 @@ export async function syncAlbums(force = process.argv.slice(2).includes("force")
     return runExclusive('albums', () => runAlbums(force));
 }
 
+/** Loads one album after the other. After one that Spotify limits, the next asks once: waiting for each would hold up the whole sync. */
+function albumLoader() {
+    let limited = false;
+
+    return (uri: string, user?: string) => loadSpotifyData(uri, user, false, !limited).then(data => {
+        limited = false;
+
+        return data;
+    }, (error: unknown) => {
+        limited = error instanceof RateLimitExceededError;
+        throw error;
+    });
+}
+
 async function runAlbums(force: boolean) {
     // Start sync type logging
     startSyncType('albums');
-    clearSyncTypeLogs('albums');
 
     try {
 
         const { toSyncAlbums } = getSavedAlbums()
+        // One that is not due keeps its last entry: an error stands until it syncs
+        clearSyncTypeLogs('albums', toSyncAlbums.map(({ id }) => id));
         if (hasNothingEnrolled(toSyncAlbums, 'albums', 'albums')) {
             // Nothing enrolled means nothing missing. Clear this job's own
             // outputs, or a deleted album sits in the Lidarr queue forever -
@@ -51,6 +68,7 @@ async function runAlbums(force: boolean) {
             throw new Error("No plex connection found")
 
         const syncState = openSyncState(ALBUMS_STATE_FILE)
+        const loadAlbum = albumLoader()
 
         for (let i = 0; i < toSyncAlbums.length; i++) {
             const item = toSyncAlbums[i];
@@ -65,7 +83,7 @@ async function runAlbums(force: boolean) {
             if (isNaN(days))
                 days = 0;
 
-            // The run's logs are cleared above, so the last sync time comes from the stored state
+            // From the stored state: the log also holds failed syncs
             const nextSync = force ? undefined : syncState.notDueUntil(id, days)
             if (nextSync) {
                 console.log(`Next sync on: ${nextSync.toDateString()}`)
@@ -80,9 +98,12 @@ async function runAlbums(force: boolean) {
             //////////////////////////////////
             // Load Spotify Data
             //////////////////////////////////
-            const data = await loadSpotifyData(uri, user)
+            let reason = `Spotify data could not be loaded`
+            const data = await loadAlbum(uri, user).catch((e: unknown) => {
+                reason = e instanceof Error ? e.message : String(e)
+            })
             if (!data) {
-                logError(itemLog, `Spotify data could not be loaded`)
+                logError(itemLog, reason)
                 continue;
             }
 
@@ -114,9 +135,10 @@ async function runAlbums(force: boolean) {
 
                 return result.some((track: SearchResponse) => track.title == trackTitle && trackArtists.indexOf(track.artist) > - 1 && track.result.length == 0)
             })
+            const counts = { songs: data.tracks.length, found: result.filter(item => item.result.length > 0).length }
             if (!result.some((item: SearchResponse) => item.result.length == 0)) {
-                syncState.record(id, emptyMissingLists())
-                logComplete(itemLog);
+                syncState.record(id, emptyMissingLists(), counts)
+                logComplete(itemLog, counts);
 
                 // Store album id
                 add(result, 'plex', { id: data.id })
@@ -124,12 +146,12 @@ async function runAlbums(force: boolean) {
             }
 
             console.log(`Some tracks on the album seem to be missing ${data.tracks.length}/ ${missingTracks.length}: ${data.title}`)
-            syncState.record(id, await missingAlbumListsFor(data.id, missingTracks))
+            syncState.record(id, await missingAlbumListsFor(data.id, missingTracks), counts)
 
             /////////////////////////////
             // Store logs
             /////////////////////////////
-            logComplete(itemLog)
+            logComplete(itemLog, counts)
         }
 
         // Built from every enrolled album's last sync, so one skipped or failed this run stays on the
@@ -155,7 +177,7 @@ function run() {
             console.log(`Sync complete`)
         })
         .catch((e: unknown) => {
-            console.log(e)
+            console.error(`Sync failed: ${describeHttpError(e)}`)
         })
 }
 

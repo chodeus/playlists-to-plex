@@ -41,6 +41,13 @@ const api = {
     tracks: { get: () => Promise.resolve([]) }
 } as unknown as SpotifyApi;
 
+// The SDK's own validator makes the errors, so a change to its wording fails here
+async function sdkError(status: number, body = '') {
+    return new DefaultResponseValidator()
+        .validateResponse(new Response(body, { status }))
+        .then(() => new Error(`the SDK accepted a ${status}`), (error: unknown) => error);
+}
+
 describe('getSpotifyData scraper fallback', () => {
 
     beforeEach(() => {
@@ -80,11 +87,36 @@ describe('getSpotifyData scraper fallback', () => {
         expect(playlist?.tracks).toHaveLength(100);
     });
 
-    it('accepts a capped load, which is short on purpose', async () => {
+    it('accepts a capped load, which is short on purpose, and looks none of its tracks up', async () => {
         postMock.mockResolvedValue(scraperResponse(true));
+        const lookup = vi.spyOn(api.tracks, 'get');
         const playlist = await getSpotifyData(api, 'spotify:playlist:p', true);
 
         expect(playlist?.tracks).toHaveLength(100);
+        expect(lookup).not.toHaveBeenCalled();
+    });
+
+    it('gives nothing for a playlist without tracks', async () => {
+        const { data } = scraperResponse(false);
+        postMock.mockResolvedValue({ data: { ...data, tracks: [] } });
+
+        expect(await getSpotifyData(api, 'spotify:playlist:p', false)).toBeNull();
+    });
+
+    // Spotify answers 404 for its own mixes too, so the message must not say that the playlist is gone
+    it.each([
+        ['neither finds it', 404, { response: { status: 500, data: { error: 'Failed to scrape playlist' } } }, 'Spotify did not find this playlist, and SpotifyScraper could not read it. If it does not open in Spotify either, it was deleted or made private. If it does open, the scraper log says why.'],
+        ['the scraper is down', 404, { code: 'ECONNREFUSED' }, "The Spotify API did not return this playlist's tracks, and scraping it failed. SpotifyScraper at http://scraper is unreachable (ECONNREFUSED). It might still be starting up."],
+        ['Spotify only withholds the tracks', 403, { response: { status: 500, data: { error: 'Failed to scrape playlist' } } }, "The Spotify API did not return this playlist's tracks, and scraping it failed. SpotifyScraper returned 500: Failed to scrape playlist"],
+        ['the scraper answers in another shape', 403, { response: { status: 502, data: 'Bad gateway' } }, 'The Spotify API did not return this playlist\'s tracks, and scraping it failed. SpotifyScraper returned 502: "Bad gateway"']
+    ])('says why a playlist did not load when %s', async (_case, status, refusal, message) => {
+        vi.spyOn(axios, 'isAxiosError').mockReturnValue(true);
+        vi.spyOn(console, 'log').mockImplementation(() => { /* expected */ });
+        const refused = await sdkError(status);
+        postMock.mockRejectedValue(refusal);
+        const refusing = { ...api, playlists: { getPlaylist: () => Promise.reject(refused) } } as unknown as SpotifyApi;
+
+        await expect(getSpotifyData(refusing, 'spotify:playlist:p', false)).rejects.toThrow(new Error(message));
     });
 
 });
@@ -92,13 +124,6 @@ describe('getSpotifyData scraper fallback', () => {
 describe('getSpotifyData enrichment', () => {
     const enriched = { album: { id: 'album-1', name: 'Album' }, duration_ms: 1000, external_ids: { isrc: 'XXA000000001' } };
     const FORBIDDEN_BODY = '{"error": {"status": 403, "message": "Forbidden" } }';
-
-    // The SDK's own validator makes the errors, so a change to its wording fails here
-    async function sdkError(status: number, body = '') {
-        return new DefaultResponseValidator()
-            .validateResponse(new Response(body, { status }))
-            .then(() => new Error(`the SDK accepted a ${status}`), (error: unknown) => error);
-    }
 
     const sdkForbidden = (body = FORBIDDEN_BODY) => sdkError(403, body);
 
@@ -208,7 +233,7 @@ describe('getSpotifyData enrichment', () => {
         const rateLimited = await sdkError(429);
 
         const loading = getSpotifyData(devModeApi(() => Promise.reject(rateLimited)), 'spotify:playlist:p', false);
-        const refused = expect(loading).rejects.toThrow('Rate Limit Exceeded, try with a different token.');
+        const refused = expect(loading).rejects.toThrow('Spotify is limiting requests. Try again in a few minutes.');
         await vi.runAllTimersAsync();
         await refused;
     });
@@ -281,7 +306,7 @@ describe('getSpotifyData enrichment', () => {
     });
 
 
-    it.each([[false, 'stops the load'], [true, 'waits and retries']])('on a 429 from the batch endpoint with skipRateLimitChecks %s, %s', async skip => {
+    it.each([[false, 'stops the load'], [true, 'waits and retries']])('on a 429 from the batch endpoint with waitOutLimit %s, %s', async skip => {
         vi.useFakeTimers();
         const log = vi.spyOn(console, 'log').mockImplementation(() => { /* expected */ });
         const rateLimited = await sdkError(429);
@@ -290,7 +315,7 @@ describe('getSpotifyData enrichment', () => {
 
         const loading = getSpotifyData(batchApi, 'spotify:playlist:p', false, skip);
         if (!skip) {
-            const refused = expect(loading).rejects.toThrow('Rate Limit Exceeded, try with a different token.');
+            const refused = expect(loading).rejects.toThrow('Spotify is limiting requests. Try again in a few minutes.');
             await vi.runAllTimersAsync();
             await refused;
 
@@ -302,6 +327,20 @@ describe('getSpotifyData enrichment', () => {
 
         expect(log).toHaveBeenCalledWith('Rate limited. Waiting 2000ms before retry 1/3...');
         expect(playlist?.tracks.map(track => track.isrc)).toEqual(Array.from({ length: 100 }, () => 'XXA000000001'));
+    });
+
+    // The sync's missingLists reads this id, and then goes by a song's last listing
+    it('loads the songs under the album id "unknown" when the batch endpoint is still limited after three tries', async () => {
+        vi.useFakeTimers();
+        vi.spyOn(console, 'log').mockImplementation(() => { /* expected */ });
+        const rateLimited = await sdkError(429);
+        const limitedApi = { ...api, tracks: { get: () => Promise.reject(rateLimited) } } as unknown as SpotifyApi;
+
+        const loading = getSpotifyData(limitedApi, 'spotify:playlist:p', false, true);
+        await vi.runAllTimersAsync();
+        const playlist = await loading;
+
+        expect(playlist?.tracks.map(track => track.album_id)).toEqual(Array.from({ length: 100 }, () => 'unknown'));
     });
 
 });

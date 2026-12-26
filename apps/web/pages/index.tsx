@@ -1,109 +1,59 @@
-import Logo from "@/components/Logo";
+import FirstStart from "@/components/FirstStart";
 import ManagePlaylists from "@/components/ManagePlaylists";
-import PlexConnection from "@/components/PlexConnection";
-import SpotifyNavigation from "@/components/SpotifyNavigation";
 import { errorBoundary } from "@/helpers/errors/errorBoundary";
 import MainLayout from "@/layouts/MainLayout";
-import { Alert, Box, Container, Paper, Typography } from '@mui/material';
+import { Sync } from "@mui/icons-material";
+import { Box } from '@mui/material';
 import axios from "axios";
 import { NextPage } from "next";
-import Head from "next/head";
-import { useRouter } from "next/router";
+import Router, { useRouter } from "next/router";
 import { enqueueSnackbar } from "notistack";
 import { useEffect, useState } from "react";
 import { GetSettingsResponse } from "./api/settings";
 
 const Page: NextPage = () => {
-
     const [settings, setSettings] = useState<GetSettingsResponse>();
-    const [connected, setConnected] = useState(false);
-    const [loading, setLoading] = useState(true);
-    const router = useRouter()
+    const { isReady, query } = useRouter();
+    // Plex sends the browser back with this after the sign-in
+    const signedIn = !!query.plex;
 
     useEffect(() => {
-        errorBoundary(async () => {
-            const settings = await axios.get<GetSettingsResponse>("/api/settings");
-            setSettings(settings.data);
-            setConnected(settings.data.loggedin);
-            setLoading(false);
+        if (!isReady) return;
+
+        const load = () => errorBoundary(async () => {
+            const { data } = await axios.get<GetSettingsResponse>("/api/settings");
+            setSettings(data);
         }, undefined, true);
-    }, []);
+        if (!signedIn) {
+            load();
 
-
-    useEffect(() => {
-        if (!router.isReady) return;
-
-        if (router.query.plex) {
-            errorBoundary(async () => {
-                const result = await axios.post<{ ok: boolean; }>('/api/auth/verify');
-                if (result.data.ok) {
-                    setLoading(true);
-                    const settings = await axios.get<GetSettingsResponse>("/api/settings");
-                    if (settings.data.loggedin)
-                        setSettings(settings.data);
-
-                    setConnected(settings.data.loggedin);
-                    setLoading(false);
-
-                    enqueueSnackbar("Plex connection verified", { variant: "success" });
-
-                }
-
-                router.replace("/", undefined, { shallow: true });
-            });
+            return;
         }
-    }, [router, router.isReady]);
 
+        errorBoundary(async () => {
+            await axios.post('/api/auth/verify');
+            enqueueSnackbar("Signed in to Plex", { variant: "success" });
+            // Not back to here from another page that was opened meanwhile
+            if (Router.pathname === '/')
+                Router.replace("/", undefined, { shallow: true });
+        }, load);
+    }, [isReady, signedIn]);
+
+    // Nothing else works before Plex is connected and a server picked
+    const firstStart = !!settings && !(settings.loggedin && settings.uri);
 
     return (
-        <>
-            <Head>
-                <title>
-                    Manage Playlists - Spotify to Plex
-                </title>
-            </Head>
-            <MainLayout maxWidth="700px">
-                <Container>
-                    <Logo />
-
-                    {!!loading &&
-                        <Box
-                            sx={{
-                                display: "flex",
-                                justifyContent: "center"
-                            }}>
-                            <Alert severity="info" sx={{ ml: 2 }}>
-                                Checking your connection with Plex
-                            </Alert>
-                        </Box>
-                    }
-
-                    {!connected && !loading &&
-                        <PlexConnection settings={settings} setSettings={setSettings} connected={connected} setConnected={setConnected} />
-                    }
-
-                    {!!connected && !settings?.uri &&
-                        <PlexConnection settings={settings} setSettings={setSettings} connected={connected} setConnected={setConnected} />
-                    }
-
-                    {!!connected && !!settings?.uri && <>
-                        <SpotifyNavigation />
-                        <Paper elevation={0} sx={{ p: 2, mb: 2, bgcolor: 'action.hover' }}>
-                            <Typography variant="h4" sx={{ mt: 2, mb: 0.5 }}>
-                                Manage Playlists & Albums
-                            </Typography>
-                            <Typography variant="body1" sx={{ mb: 1, maxWidth: 500 }}>
-                                Manage the synchronization of your playlists and albums with Plex.
-                            </Typography>
-                        </Paper>
-
-                        <ManagePlaylists />
-                    </>
-                    }
-                </Container>
-            </MainLayout>
-        </>
+        <MainLayout title="Playlists" bar={!firstStart} heading={!settings}>
+            {!settings &&
+                <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, py: 8, fontSize: 18 }}>
+                    <Sync sx={{ fontSize: 28, color: 'primary.main' }} />
+                    Checking the connection with Plex...
+                </Box>
+            }
+            {!!firstStart && <FirstStart settings={settings} onSaved={setSettings} />}
+            {!!settings && !firstStart && <ManagePlaylists />}
+        </MainLayout>
     );
 };
 
-export default Page; 
+export default Page;

@@ -1,12 +1,21 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { SpotifyApi } from '@spotify/web-api-ts-sdk';
 import axios, { AxiosError, type AxiosResponse } from 'axios';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/helpers/errors/generateError', async () => import('../../../web/src/helpers/errors/generateError'));
+// The real one starts writing its default files and does not wait for them, so they land after the test's folder is gone
+vi.mock('@spotify-to-plex/music-search/functions/getMusicSearchConfig', () => ({ getMusicSearchConfig: async () => ({}) }));
 vi.mock('@/helpers/plex/playlistWriteError', async () => import('../../../web/src/helpers/plex/playlistWriteError'));
-const { getSpotifyData } = vi.hoisted(() => ({ getSpotifyData: vi.fn() }));
+vi.mock('@/helpers/itemSettings', async () => import('../../../web/src/helpers/itemSettings'));
+const { getSpotifyData } = vi.hoisted(() => {
+    // Read when the handler loads
+    process.env.ENCRYPTION_KEY = '0'.repeat(64);
+
+    return { getSpotifyData: vi.fn() };
+});
 vi.mock('@spotify-to-plex/shared-utils/spotify/getSpotifyData', () => ({ getSpotifyData }));
 
 const SAVED = { type: 'spotify-playlist', id: 'p1', title: 'Mix', uri: 'spotify:playlist:p1', image: '', plex_target: 'collection' };
@@ -65,6 +74,33 @@ async function call(method: 'PUT' | 'POST', body: unknown) {
 }
 const put = (body: unknown) => call('PUT', body);
 
+describe('PUT /api/saved-items automatic sync', () => {
+    const saved = () => read('spotify_saved_items.json').map(({ sync, sync_interval: days }: { sync?: boolean; sync_interval?: string }) => [sync, days]);
+
+    it('gives an item without an interval the default one as its sync is turned on, and leaves the others theirs', async () => {
+        write('spotify_saved_items.json', [SAVED, { ...SAVED, id: 'p2', sync_interval: '7' }, { ...SAVED, id: 'p3' }, { ...SAVED, id: 'p4', sync: true }]);
+
+        await put({ ids: ['p1', 'p2', 'p4'], sync: true });
+
+        // p4 was in sync already, in every run
+        expect(saved()).toEqual([[true, '2'], [true, '7'], [undefined, undefined], [true, undefined]]);
+    });
+
+    it('saves the interval sent with it, and none when the sync is turned off', async () => {
+        write('spotify_saved_items.json', [SAVED, { ...SAVED, id: 'p2' }]);
+
+        await put({ ids: ['p1'], sync: true, sync_interval: '14' });
+        await put({ ids: ['p2'], sync: false });
+
+        expect(saved()).toEqual([[true, '14'], [false, undefined]]);
+    });
+
+    it('refuses an interval that is no number of days, and saves nothing', async () => {
+        expect(await put({ ids: ['p1'], sync: true, sync_interval: '-1' })).toEqual({ status: 400, json: { error: 'Enter a whole number of days, 0 or more' } });
+        expect(saved()).toEqual([[undefined, undefined]]);
+    });
+});
+
 describe('PUT /api/saved-items plex_target', () => {
     it('saves a valid choice on a playlist', async () => {
         const { status } = await put({ ids: ['p1'], plex_target: 'both' });
@@ -112,6 +148,34 @@ describe('/api/saved-items title', () => {
     });
 });
 
+describe('POST /api/saved-items liked songs', () => {
+    it.each([
+        ['faye:liked:songs', 'Invalid format. Expected: {username}:liked'],
+        ['faye:likedsongs', 'Invalid format. Expected: {username}:liked'],
+        [':liked', 'Username cannot be empty. Expected: {username}:liked'],
+        ['finn:liked', 'Username "finn" not found. Available usernames: Faye, Gus']
+    ])('refuses %s and saves nothing', async (search, error) => {
+        write('spotify_saved_items.json', [SAVED]);
+        write('spotify.json', [{ user: { id: 'u1', name: 'Faye' } }, { user: { id: 'u2', name: 'Gus' } }]);
+
+        expect(await call('POST', { search })).toEqual({ status: 400, json: { error } });
+        expect(read('spotify_saved_items.json')).toEqual([SAVED]);
+    });
+
+    it('asks for a connected account when there is none', async () => {
+        expect(await call('POST', { search: 'faye:liked' })).toEqual({ status: 400, json: { error: 'No Spotify users are currently connected. Please connect a Spotify account first.' } });
+    });
+
+    it('saves them with the user, the group and the sync they were added with', async () => {
+        write('spotify_saved_items.json', []);
+        write('spotify.json', [{ user: { id: 'u1', name: 'Faye' } }]);
+
+        await call('POST', { search: 'FAYE:liked', user_id: 'u1', label: 'Mine', sync: true });
+
+        expect(read('spotify_saved_items.json')).toEqual([{ type: 'spotify-playlist', uri: 'spotify:liked:u1', id: 'liked-u1', title: 'Mine', image: '', user: 'u1', label: 'Mine', sync: true, sync_interval: '2' }]);
+    });
+});
+
 describe('POST /api/saved-items search', () => {
     it.each(['', '   '])('refuses a blank search (%j) and saves nothing', async search => {
         const { status, json } = await call('POST', { search });
@@ -144,7 +208,7 @@ describe('POST /api/saved-items search', () => {
 });
 
 describe('POST /api/saved-items link', () => {
-    const NO_LINK_READ = 'No playlist or album could be read from this. Expected a Spotify link like https://open.spotify.com/playlist/..., a Spotify URI like spotify:playlist:id, a ListenBrainz playlist link like https://listenbrainz.org/playlist/..., or an Apple Music playlist link like https://music.apple.com/us/playlist/... A spotify.link short link is not read: open it and paste the address it leads to.';
+    const NO_LINK_READ = 'No playlist or album link could be read from this. A spotify.link short link does not work: open it, and paste the address it leads to.';
     const NO_APPLE_MUSIC_PLAYLIST_READ = "No playlist could be read from this Apple Music link. Expected a public playlist's link with its storefront and its id, like https://music.apple.com/us/playlist/todays-hits/pl.f4d106fed2bd41149aaacabb233eb5eb From Apple Music, an album, a song, an artist or a playlist in your own library cannot be added.";
     const CREDENTIALS_MISSING = 'Spotify Credentials missing. Please add the environment variables to use this feature.';
 
@@ -153,7 +217,7 @@ describe('POST /api/saved-items link', () => {
         listenBrainz.mockResolvedValue(roadMix);
         metadata.mockResolvedValue({ data: {} });
 
-        expect(await call('POST', { search: `https://listenbrainz.org/playlist/${LB.toUpperCase()}/` })).toEqual({ status: 200, json: [ROAD_MIX, SAVED] });
+        expect(await call('POST', { search: `https://listenbrainz.org/playlist/${LB.toUpperCase()}/` })).toEqual({ status: 200, json: { items: [ROAD_MIX, SAVED] } });
         expect(read('spotify_saved_items.json')).toEqual([SAVED, ROAD_MIX]);
         expect(listenBrainz.mock.calls.map(([url]) => url)).toEqual([`https://api.listenbrainz.org/1/playlist/${LB}`]);
         expect(getSpotifyData).not.toHaveBeenCalled();
@@ -179,10 +243,28 @@ describe('POST /api/saved-items link', () => {
         spotifyCredentials('');
         listenBrainz.mockResolvedValue(dinnerMix);
 
-        expect(await call('POST', { search: `https://music.apple.com/US/playlist/dinner-mix/${APPLE}?l=en-GB` })).toEqual({ status: 200, json: [DINNER_MIX, SAVED] });
+        expect(await call('POST', { search: `https://music.apple.com/US/playlist/dinner-mix/${APPLE}?l=en-GB` })).toEqual({ status: 200, json: { items: [DINNER_MIX, SAVED] } });
         expect(read('spotify_saved_items.json')).toEqual([SAVED, DINNER_MIX]);
         expect(listenBrainz.mock.calls.map(([url]) => url)).toEqual([`https://music.apple.com/us/playlist/${APPLE}`]);
         expect(getSpotifyData).not.toHaveBeenCalled();
+    });
+
+    it('says how many tracks Apple Music lists of a playlist whose page says that more follow, and saves it like any other', async () => {
+        listenBrainz.mockResolvedValue({ data: dinnerMix.data.replace('"sections":', '"nextIntent":{"$kind":"PlaylistPaginationIntent"},"sections":') });
+
+        expect(await call('POST', { search: `https://music.apple.com/us/playlist/${APPLE}` })).toEqual({ status: 200, json: { items: [DINNER_MIX, SAVED], first_tracks: 1 } });
+        expect(read('spotify_saved_items.json')).toEqual([SAVED, DINNER_MIX]);
+    });
+
+    it.each([
+        ['on, every 2 days', { sync: true }, { sync: true, sync_interval: '2' }],
+        ['off', { sync: false }, {}]
+    ])('saves the automatic sync as chosen with the link: %s', async (_name, choice, saved) => {
+        listenBrainz.mockResolvedValue(dinnerMix);
+
+        await call('POST', { search: `https://music.apple.com/us/playlist/${APPLE}`, ...choice });
+
+        expect(read('spotify_saved_items.json')).toEqual([SAVED, { ...DINNER_MIX, ...saved }]);
     });
 
     it.each([
@@ -225,6 +307,38 @@ describe('POST /api/saved-items link', () => {
 
         expect(status).toBe(200);
         expect(read('spotify_saved_items.json')[1]).toEqual({ type: 'spotify-album', uri: 'spotify:album:a2', id: 'a2', title: 'Album', image: 'cover.jpg', user: 'u1', label: 'Rock' });
+    });
+
+    it('saves an item in Plex with no account, group or automatic sync, also when they are sent with it', async () => {
+        write('plex.json', { uri: 'http://plex.test:32400', token: 'token', id: 'machine' });
+        listenBrainz.mockResolvedValue({ data: { MediaContainer: { size: 1, Metadata: [{ key: '/library/metadata/12345', guid: 'plex://album/1', title: 'Sempiternal', thumb: '/library/metadata/12345/thumb/1' }] } } });
+
+        const { status } = await call('POST', { search: '/library/metadata/12345', user_id: 'u1', label: 'Gym', sync: true });
+
+        expect(status).toBe(200);
+        expect(read('spotify_saved_items.json')[1]).toEqual({ type: 'plex-media', uri: '/library/metadata/12345', id: 'plex://album/1', title: 'Sempiternal', image: expect.stringContaining('/api/plex/image') });
+    });
+
+    it('reads a playlist as the account it is added from, so that a private one can be added, and as the app without one', async () => {
+        spotifyCredentials('set');
+        const { encrypt } = await import('@spotify-to-plex/shared-utils/security/encrypt');
+        // u2 first: a read that names no account must not take the first one
+        write('spotify.json', ['u2', 'u1'].map(id => ({
+            user: { id, name: id },
+            access_token: { access_token: encrypt(`token of ${id}`), refresh_token: encrypt('refresh'), expires_in: 3600, token_type: 'Bearer' },
+            expires_at: Date.now() + 3_600_000
+        })));
+        getSpotifyData.mockImplementation(async (api: SpotifyApi) => {
+            const token = await api.getAccessToken();
+
+            return token?.access_token === 'token of u2' ? { type: 'spotify-playlist', id: 'p2', title: 'Private Mix', image: '' } : null;
+        });
+        const refused = { status: 400, json: { error: 'No data found, it might be a private playlist' } };
+
+        expect(await call('POST', { search: 'spotify:playlist:p2' })).toEqual(refused);
+        expect(await call('POST', { search: 'spotify:playlist:p2', user_id: 'u1' })).toEqual(refused);
+        expect(await call('POST', { search: 'spotify:playlist:p2', user_id: 'u2' })).toMatchObject({ status: 200 });
+        expect(read('spotify_saved_items.json')[1]).toMatchObject({ id: 'p2', title: 'Private Mix', user: 'u2' });
     });
 
     it('says that Spotify gave no data for a link it has nothing for, and saves nothing', async () => {

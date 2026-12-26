@@ -107,7 +107,7 @@ describe('playlist sync into a Plex collection', () => {
 
         await sync();
 
-        expect(errorOf('p1')).toBe('Something went wrong while syncing: Request failed with status code 401');
+        expect(errorOf('p1')).toBe('Request failed with status code 401');
         expect(membersOf('900')).toEqual(keys(1, 2));
         expect(console.log).toHaveBeenCalledWith('* Plex did not take 1 track(s) out of the collection: /library/metadata/2');
     });
@@ -151,7 +151,7 @@ describe('playlist sync into a Plex collection', () => {
         expect([...plex.collections.keys()]).toEqual(['800']);
         expect(membersOf('800')).toEqual(keys(7));
         expect([...plex.playlists.values()]).toEqual([['/library/metadata/1', '/library/metadata/2', '/library/metadata/3']]);
-        expect(errorOf('p1')).toBe('Something went wrong while syncing: Plex already has a collection named "MIX" that spotify-to-plex has no record of: rename or delete it in Plex to sync this playlist as a collection');
+        expect(errorOf('p1')).toBe('Plex already has a collection named "MIX" that no synced playlist uses: rename or delete it in Plex to sync this playlist as a collection');
     });
 
     it('names the other synced playlist when it already has a collection with this title', async () => {
@@ -162,7 +162,41 @@ describe('playlist sync into a Plex collection', () => {
 
         expect(collectionsNamed('Discover Weekly')).toEqual(['900']);
         expect(errorOf('p1')).toBeUndefined();
-        expect(errorOf('p2')).toBe('Something went wrong while syncing: Another synced playlist already has a collection named "Discover Weekly": give one of them another title to sync both as collections');
+        expect(errorOf('p2')).toBe('Another synced playlist already has a collection named "Discover Weekly": give one of them another title to sync both as collections');
+    });
+
+    it('takes over the collection that a playlist since removed had under this title', async () => {
+        await sync();
+        saved({ plex_target: 'collection', id: 'p2', uri: 'spotify:playlist:p2' });
+        spotify.tracks = [{ id: 't2', plex: 2 }, { id: 't4', plex: 4 }];
+
+        await sync();
+
+        expect(errorOf('p2')).toBeUndefined();
+        expect(collectionsNamed('Mix')).toEqual(['900']);
+        expect(membersOf('900')).toEqual(keys(2, 4));
+        expect(read('collections.json').data).toEqual([{ id: 'p2', plex: '900' }]);
+    });
+
+    it('leaves the collection of a removed playlist to an item that was added because it was played', async () => {
+        await sync();
+        saved({ plex_target: 'collection', id: 'p2', uri: 'spotify:playlist:p2', played: true });
+        spotify.tracks = [{ id: 't4', plex: 4 }];
+        await sync();
+
+        expect(errorOf('p2')).toBe('Plex already has a collection named "Mix" that no synced playlist uses: rename or delete it in Plex to sync this playlist as a collection');
+        expect(membersOf('900')).toEqual(keys(1, 2, 3));
+    });
+
+    it('does not say that a synced playlist has the collection when that playlist was removed', async () => {
+        await sync();
+        saved({ plex_target: 'collection', id: 'p2', uri: 'spotify:playlist:p2', title: 'Other' });
+        await sync();
+        saved({ plex_target: 'collection', id: 'p2', uri: 'spotify:playlist:p2' });
+
+        await sync();
+
+        expect(errorOf('p2')).toBe('Plex already has a collection named "Mix" that no synced playlist uses: rename or delete it in Plex to sync this playlist as a collection');
     });
 
     it('keeps its collection as it was rather than rename it to a title another collection has', async () => {
@@ -197,7 +231,7 @@ describe('playlist sync into a Plex collection', () => {
         spotify.tracks = tracks(150);
         plex.fail = (method, path) => method === 'PUT' && path.endsWith('/items');
         await sync();
-        expect(errorOf('p1')).toBe('Something went wrong while syncing: Request failed with status code 401');
+        expect(errorOf('p1')).toBe('Request failed with status code 401');
 
         plex.fail = undefined;
         await sync();
@@ -210,7 +244,7 @@ describe('playlist sync into a Plex collection', () => {
     it('takes over the collection a create made when Plex lost its answer, rather than make a second', async () => {
         plex.loseAnswer = (method, path) => method === 'POST' && path === '/library/collections';
         await sync();
-        expect(errorOf('p1')).toBe('Something went wrong while syncing: timeout of 30000ms exceeded');
+        expect(errorOf('p1')).toBe('timeout of 30000ms exceeded');
         expect([...plex.collections]).toEqual([['900', { title: 'spotify-to-plex p1', section: 6 }]]);
 
         plex.loseAnswer = undefined;
@@ -227,7 +261,7 @@ describe('playlist sync into a Plex collection', () => {
         saved({ plex_target: 'collection', sync_interval: '7' });
         plex.fail = (method, path) => method === 'GET' && path.endsWith('/collections');
         await sync(false);
-        expect(errorOf('p1')).toBe('Something went wrong while syncing: Request failed with status code 401');
+        expect(errorOf('p1')).toBe('Request failed with status code 401');
         expect(plex.collections.size).toBe(0);
         expect(existsSync(join(dir, 'collections.json'))).toBe(false);
 
@@ -279,7 +313,7 @@ describe('playlist sync into a Plex collection', () => {
 
         await sync();
 
-        expect(errorOf('p1')).toBe('Something went wrong while syncing: Plex already has a collection named "Mix" that spotify-to-plex has no record of: rename or delete it in Plex to sync this playlist as a collection');
+        expect(errorOf('p1')).toBe('Plex already has a collection named "Mix" that no synced playlist uses: rename or delete it in Plex to sync this playlist as a collection');
         expect([...plex.collections]).toEqual([['800', { title: 'Mix', section: 7 }], ['900', { title: 'Mix', section: 6 }]]);
         expect(membersOf('800')).toEqual(keys(1));
         expect(membersOf('900')).toEqual(keys(2, 3));
@@ -355,7 +389,7 @@ describe('playlist sync into a Plex collection', () => {
 
         await sync();
 
-        expect(errorOf('p1')).toMatch(/^Something went wrong while syncing: Plex already has a collection named/);
+        expect(errorOf('p1')).toMatch(/^Plex already has a collection named/);
         expect(plex.collections.size).toBe(1);
     });
 

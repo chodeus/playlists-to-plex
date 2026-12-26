@@ -5,7 +5,7 @@ nav_order: 2
 
 # Installation
 
-Install the Spotify-to-Plex app using a Docker container. Once up and running you will find the instance at `http://[ipaddress]:9030`. You can change the port number by setting the `PORT` environment variable.
+Install the Playlists to Plex app using a Docker container. Once up and running you will find the instance at `http://[ipaddress]:9030`. You can change the port number by setting the `PORT` environment variable.
 
 ---
 
@@ -19,7 +19,7 @@ Before you begin, you'll need:
 openssl rand -hex 32
 ```
 
-### 2. Spotify API Credentials
+### 2. Spotify API Credentials (not needed for ListenBrainz or Apple Music playlists)
 
 Get them from the [Spotify Developer site](https://developer.spotify.com/). See the [Spotify App Configuration](spotify/app-setup) guide for detailed instructions.
 
@@ -27,6 +27,7 @@ Get them from the [Spotify Developer site](https://developer.spotify.com/). See 
 
 For matching missing songs with Tidal:
 - Register at the [Tidal Developer Portal](https://developer.tidal.com/)
+- [Set your country](integrations/tidal#your-country) too: Tidal does not have the same songs in every one
 - Only client credentials (Client ID and Secret) are needed - no OAuth flow required
 
 ### 4. Lidarr API Key (optional)
@@ -49,14 +50,14 @@ docker run -d \
     -e PORT=9030 \
     -e SPOTIFY_API_CLIENT_ID=YOUR_CLIENT_ID \
     -e SPOTIFY_API_CLIENT_SECRET=YOUR_CLIENT_SECRET \
-    -e SPOTIFY_API_REDIRECT_URI=https://chodeus.github.io/spotify-to-plex/callback.html \
+    -e SPOTIFY_API_REDIRECT_URI=https://chodeus.github.io/playlists-to-plex/callback.html \
     -e ENCRYPTION_KEY=YOUR_ENCRYPTION_KEY \
     -e PLEX_APP_ID=eXf+f9ktw3CZ8i45OY468WxriOCtoFxuNPzVeDcAwfw= \
     -v /local/directory/:/app/config:rw \
-    --name=spotify-to-plex \
+    --name=playlists-to-plex \
     --network=host \
     --restart on-failure:4 \
-    ghcr.io/chodeus/spotify-to-plex:latest
+    ghcr.io/chodeus/playlists-to-plex:latest
 ```
 
 {: .note }
@@ -66,16 +67,34 @@ All data is stored in `/app/config` - make sure to mount this as a volume for pe
 
 - `:latest` is the stable line.
 - `:nightly` has every merged change as soon as it lands, and can break.
-- `:testing`, which this page named before, follows `:nightly` until the first numbered release and gets no updates after that. Move to one of the two above.
+
+### Moving from the old name
+
+The old image, `ghcr.io/chodeus/spotify-to-plex`, and its `:testing` tag get no updates after version 2.0.0.
+
+Change your container's image to `ghcr.io/chodeus/playlists-to-plex:latest` or `:nightly`. On Unraid, edit the container and change **Repository**. Keep the config folder and the redirect URI as they are.
 
 ### Optional Environment Variables
 
 ```sh
+    -e TZ=Europe/Amsterdam \
+    -e PUID=99 \
+    -e PGID=100 \
+    -e UMASK=002 \
     -e TIDAL_API_CLIENT_ID=YOUR_TIDAL_CLIENT_ID \
     -e TIDAL_API_CLIENT_SECRET=YOUR_TIDAL_CLIENT_SECRET \
+    -e TIDAL_API_COUNTRY_CODE=YOUR_TWO_LETTER_COUNTRY_CODE \
     -e LIDARR_API_KEY=YOUR_LIDARR_API_KEY \
     -e SLSKD_API_KEY=YOUR_SLSKD_API_KEY \
 ```
+
+`TZ` is the timezone of the sync times. Without it they are in UTC.
+
+The container starts as root and runs the app as `PUID`:`PGID` (default `99:100`, Unraid's nobody:users). On start it hands config files owned by someone else to that user, and it stops with a message when that user cannot write to the config directory. `UMASK` (default `002`) sets the permissions of the files the app writes.
+
+The `MQTT_*` settings are on the [MQTT / Home Assistant](integrations/mqtt) page.
+
+`PLEX_APP_ID` is how this app names itself to Plex. The image sets it, and it is not a secret. Use a value of your own only to see your install as its own entry in Plex's authorised devices, and set it before your first login: changing it later signs you out of Plex.
 
 ---
 
@@ -85,8 +104,8 @@ Create a new stack with the following configuration:
 
 ```yaml
 services:
-    spotify-to-plex:
-        container_name: spotify-to-plex
+    playlists-to-plex:
+        container_name: playlists-to-plex
         restart: unless-stopped
         volumes:
             - '/local/directory:/app/config'
@@ -94,11 +113,11 @@ services:
             - PORT=9030
             - SPOTIFY_API_CLIENT_ID=YOUR_CLIENT_ID
             - SPOTIFY_API_CLIENT_SECRET=YOUR_CLIENT_SECRET
-            - SPOTIFY_API_REDIRECT_URI=https://chodeus.github.io/spotify-to-plex/callback.html
+            - SPOTIFY_API_REDIRECT_URI=https://chodeus.github.io/playlists-to-plex/callback.html
             - ENCRYPTION_KEY=YOUR_ENCRYPTION_KEY
             - PLEX_APP_ID=eXf+f9ktw3CZ8i45OY468WxriOCtoFxuNPzVeDcAwfw=
         network_mode: "host"
-        image: 'ghcr.io/chodeus/spotify-to-plex:latest'
+        image: 'ghcr.io/chodeus/playlists-to-plex:latest'
 ```
 
 Add optional integrations as needed:
@@ -106,6 +125,7 @@ Add optional integrations as needed:
 ```yaml
             - TIDAL_API_CLIENT_ID=YOUR_TIDAL_CLIENT_ID
             - TIDAL_API_CLIENT_SECRET=YOUR_TIDAL_CLIENT_SECRET
+            - TIDAL_API_COUNTRY_CODE=YOUR_TWO_LETTER_COUNTRY_CODE
             - LIDARR_API_KEY=YOUR_LIDARR_API_KEY
             - SLSKD_API_KEY=YOUR_SLSKD_API_KEY
 ```
@@ -114,7 +134,7 @@ Add optional integrations as needed:
 
 ## Unraid Installation
 
-Install from the Community Applications (CA) store by searching for "spotify-to-plex".
+Install from the Community Applications (CA) store by searching for "spotify-to-plex". The template there is the original project's: set **Repository** to `ghcr.io/chodeus/playlists-to-plex:latest` before you apply it.
 
 {: .important }
 The Unraid template from CA does **not** include the Lidarr and SLSKD environment variables by default. You must add these manually if you want to use those integrations.
@@ -122,7 +142,7 @@ The Unraid template from CA does **not** include the Lidarr and SLSKD environmen
 ### Adding Environment Variables in Unraid
 
 1. Go to the Docker tab in Unraid
-2. Click on the Spotify-to-Plex container
+2. Click on the container
 3. Select **Edit**
 4. Click **+ Add another Path, Port, Variable, Label or Device**
 5. Configure as follows:

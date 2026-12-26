@@ -8,7 +8,7 @@
         "search",
         "music"
     ],
-    "license": "MIT",
+    "license": "AGPL-3.0-only",
     "main": "./dist/index.js",
     "types": "./dist/index.d.ts",
     "exports": {
@@ -43,15 +43,12 @@
     },
     "dependencies": {
         "@spotify-to-plex/music-search": "workspace:*",
-        "@spotify-to-plex/shared-types": "workspace:*",
-        "axios": "^1.22.0",
-        "qs": "^6.17.2"
+        "axios": "^1.23.0"
     },
     "devDependencies": {
         "@types/node": "^26.6.12",
-        "@types/qs": "^6.15.1",
         "typescript": "~6.0.3",
-        "vite": "^8.4.4",
+        "vite": "^8.4.6",
         "vitest": "^5.1.2"
     }
 }

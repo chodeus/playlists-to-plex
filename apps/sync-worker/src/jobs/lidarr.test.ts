@@ -75,6 +75,21 @@ describe('syncLidarr and the "Not in MusicBrainz" list', () => {
         expect(readList()[X]).toMatchObject({ attempts: 2 });
     }, 20_000);
 
+    // A song of each is missing: one from the albums job's list, one from a playlist's
+    it('looks up and logs each of two albums that share their names, also within one millisecond', async () => {
+        vi.spyOn(Date, 'now').mockReturnValue(Date.now());
+        writeFileSync(join(dir, 'missing_albums_lidarr.json'), JSON.stringify([{ artist_name: 'Artist', album_name: 'Artist', spotify_album_id: W }]));
+        writeFileSync(join(dir, 'missing_tracks_lidarr.json'), JSON.stringify([W, X].map(id => ({ artist_name: 'Artist', album_name: 'Artist', spotify_album_id: id }))));
+        getMock.mockResolvedValue({ data: [] });
+
+        await syncLidarr();
+
+        const lookups = getMock.mock.calls.map(([url]) => /rg-\w+/.exec(String(url))?.[0]);
+        expect(lookups).toEqual([`rg-${W}`, `rg-${X}`]);
+        const logged = Object.values(JSON.parse(readFileSync(join(dir, 'lidarr_sync_log.json'), 'utf8')) as Record<string, { spotify_album_id: string }>);
+        expect(logged.map(album => album.spotify_album_id)).toEqual([W, X]);
+    }, 20_000);
+
     // A new artist's first scan keeps only the albums its first add named: that add must name both
     it("names every album of a new artist that the run sends in each add", async () => {
         const adds: { artist: { addOptions: { albumsToMonitor: string[] } } }[] = [];
@@ -358,7 +373,7 @@ describe('syncLidarr when MusicBrainz gives up on a lookup', () => {
 
         await finish(syncLidarrFresh());
 
-        expect(logged().map(log => log.error)).toEqual(albumNames.map(() => 'No MusicBrainz mapping found'));
+        expect(logged().map(log => log.error)).toEqual(albumNames.map(() => 'No MusicBrainz entry found'));
     });
 
     it('stops waiting when MusicBrainz stays down', async () => {
@@ -407,7 +422,7 @@ describe('syncLidarr when MusicBrainz gives up on a lookup', () => {
 
         await finish(syncLidarrFresh());
 
-        expect(logged().map(log => log.error)).toEqual([...ids.slice(0, 5).map(() => 'MusicBrainz unavailable, retrying next sync'), 'No MusicBrainz mapping found']);
+        expect(logged().map(log => log.error)).toEqual([...ids.slice(0, 5).map(() => 'MusicBrainz unavailable, retrying next sync'), 'No MusicBrainz entry found']);
         expect(log.mock.calls.filter(([line]) => String(line).startsWith('MusicBrainz unavailable, asking again')).map(([line]) => line))
             .toEqual(['MusicBrainz unavailable, asking again in 120s: Artist - Album 5']);
     });

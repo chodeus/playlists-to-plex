@@ -1,4 +1,5 @@
 import { search as musicSearch } from "@spotify-to-plex/music-search/functions/search";
+import { failedMark } from "@spotify-to-plex/music-search/utils/failedMark";
 import { filterOutWords } from "@spotify-to-plex/music-search/utils/filterOutWords";
 import type { Track } from "@spotify-to-plex/music-search/types/Track";
 import type { SlskdMusicSearchApproach } from "../types/SlskdMusicSearchApproach";
@@ -44,6 +45,8 @@ export async function newTrackSearch(approaches: SlskdMusicSearchApproach[], sea
 
     const allQueries: SearchQuery[] = [];
     let finalResult: SlskdTrack[] = [];
+    // A search slskd did not run might have found the track, so an empty result then says nothing
+    let errored = false;
 
     for (const approach of approaches) {
         if (finalResult.length > 0 && !analyze)
@@ -59,6 +62,9 @@ export async function newTrackSearch(approaches: SlskdMusicSearchApproach[], sea
                 analyze,
                 executedQueries
             );
+
+            if (!searchResult)
+                errored = true;
 
             if (!searchResult || searchResult.skipped)
                 continue;
@@ -81,15 +87,19 @@ export async function newTrackSearch(approaches: SlskdMusicSearchApproach[], sea
         title,
         album: album || '',
         queries: allQueries,
-        result: finalResult
+        result: finalResult,
+        ...failedMark(errored, finalResult, analyze)
     };
 }
 
 
-function getFormatPriority(extension: string) {
-    const ext = extension.toLowerCase().replace(/^\./, '');
+const plainExtension = (extension: string) => extension.toLowerCase().replace(/^\./, '');
 
-    return FORMAT_PRIORITY[ext] ?? 100;
+// The order of the user's list; without a list, lossless first
+function getFormatPriority(extension: string, allowed: string[]) {
+    const ext = plainExtension(extension);
+
+    return allowed.length > 0 ? allowed.indexOf(ext) : FORMAT_PRIORITY[ext] ?? 100;
 }
 
 // Copies of one recording: same parsed names and a length within a few seconds
@@ -98,7 +108,7 @@ function recordingKey(track: SlskdTrack) {
 }
 
 // Format first, then the match order; among copies of one recording, the peer most likely to deliver
-function sortByFormatPreference<T extends SlskdTrack>(tracks: T[]) {
+function sortByFormatPreference<T extends SlskdTrack>(tracks: T[], allowed: string[]) {
     const matchOrder = new Map<string, number>();
 
     for (const track of tracks) {
@@ -110,22 +120,12 @@ function sortByFormatPreference<T extends SlskdTrack>(tracks: T[]) {
     const rank = (track: T) => matchOrder.get(recordingKey(track)) ?? 0;
 
     return [...tracks].sort((a, b) => {
-        return getFormatPriority(a.extension) - getFormatPriority(b.extension) || rank(a) - rank(b) || peerScore(b) - peerScore(a);
+        return getFormatPriority(a.extension, allowed) - getFormatPriority(b.extension, allowed) || rank(a) - rank(b) || peerScore(b) - peerScore(a);
     });
 }
 
-function filterByAllowedExtensions<T extends { extension: string }>(tracks: T[], allowedExtensions?: string[]) {
-    if (!allowedExtensions || allowedExtensions.length === 0) {
-        return tracks;
-    }
-
-    const normalizedAllowed = new Set(allowedExtensions.map(ext => ext.toLowerCase().replace(/^\./, '')));
-
-    return tracks.filter(track => {
-        const ext = track.extension.toLowerCase().replace(/^\./, '');
-
-        return normalizedAllowed.has(ext);
-    });
+function filterByAllowedExtensions<T extends { extension: string }>(tracks: T[], allowed: string[]) {
+    return allowed.length > 0 ? tracks.filter(track => allowed.includes(plainExtension(track.extension))) : tracks;
 }
 
 async function tryApproachWithArtist(approach: SlskdMusicSearchApproach, searchParams: SearchParams, analyze: boolean, executedQueries: Set<string>) {
@@ -151,7 +151,9 @@ async function performApproachSearch(approach: SlskdMusicSearchApproach, searchP
     const queries: SearchQuery[] = [];
     let searchResult: SlskdTrack[] = [];
 
-    const { id: approachId, trim, filtered, ignoreQuotes: removeQuotes } = approach;
+    const { id: approachId, trim, filtered, ignoreQuotes } = approach;
+    // ignoreQuotes is the older name of removeQuotes, which wins
+    const { removeQuotes = ignoreQuotes } = approach;
 
     const searchArtist = filterOutWords(artist.toLowerCase(), config.textProcessing, filtered, trim, removeQuotes);
     const searchAlbum = filterOutWords(album.toLowerCase(), config.textProcessing, filtered, trim, removeQuotes);
@@ -183,7 +185,7 @@ async function performApproachSearch(approach: SlskdMusicSearchApproach, searchP
 
         const slskdTracks = musicSearchResult
             .map((item: Track) => {
-                const searchResult = searchResults.find(track => track.filename === item.id);
+                const searchResult = searchResults.find(track => track.id === item.id);
                 if (!searchResult)
                     return null;
 
@@ -191,12 +193,11 @@ async function performApproachSearch(approach: SlskdMusicSearchApproach, searchP
             })
             .filter((item) => !!item);
 
-        const sortedTracks = sortByFormatPreference(slskdTracks);
-        const filteredTracks = filterByAllowedExtensions(sortedTracks, config.allowedExtensions);
+        const allowed = (config.allowedExtensions ?? []).map(extension => plainExtension(extension));
+        const filteredTracks = sortByFormatPreference(filterByAllowedExtensions(slskdTracks, allowed), allowed);
 
         console.log(`[performSearch] Post-filtering:`, {
             slskdTracksCount: slskdTracks.length,
-            sortedTracksCount: sortedTracks.length,
             filteredTracksCount: filteredTracks.length,
             allowedExtensions: config.allowedExtensions
         });

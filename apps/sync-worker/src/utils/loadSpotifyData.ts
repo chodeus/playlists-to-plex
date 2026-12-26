@@ -1,13 +1,16 @@
 import { getAccessToken } from "@spotify-to-plex/shared-utils/spotify/getAccessToken";
 import { getLikedSongs } from "@spotify-to-plex/shared-utils/spotify/getLikedSongs";
 import { getSpotifyData } from "@spotify-to-plex/shared-utils/spotify/getSpotifyData";
+import { RateLimitExceededError } from "@spotify-to-plex/shared-utils/spotify/RateLimitExceededError";
+import { withoutAccount } from "@spotify-to-plex/shared-utils/spotify/withoutAccount";
 import { getStorageDir } from "@spotify-to-plex/shared-utils/utils/getStorageDir";
 import { SpotifyCredentials } from "@spotify-to-plex/shared-types/spotify/SpotifyCredentials";
 import { SpotifyApi } from "@spotify/web-api-ts-sdk";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-export async function loadSpotifyData(uri: string, user?: string, simplified: boolean = false) {
+/** A Spotify item with its tracks. waitOutLimit false: fail at once when Spotify limits the app. */
+export async function loadSpotifyData(uri: string, user?: string, simplified: boolean = false, waitOutLimit: boolean = true) {
     if (!process.env.SPOTIFY_API_CLIENT_ID?.trim() || !process.env.SPOTIFY_API_CLIENT_SECRET?.trim())
         throw new Error("Spotify Credentials missing. Please add the environment variables to use this feature.");
 
@@ -44,29 +47,21 @@ export async function loadSpotifyData(uri: string, user?: string, simplified: bo
     }
 
     const accessToken = await getAccessToken(user);
-    let api = SpotifyApi.withClientCredentials(
-        process.env.SPOTIFY_API_CLIENT_ID,
-        process.env.SPOTIFY_API_CLIENT_SECRET
-    );
-
-    if (accessToken)
-        api = SpotifyApi.withAccessToken(process.env.SPOTIFY_API_CLIENT_ID, accessToken);
+    const load = (api: SpotifyApi) => getSpotifyData(api, uri, simplified, waitOutLimit);
+    const asApp = () => load(SpotifyApi.withClientCredentials(process.env.SPOTIFY_API_CLIENT_ID!, process.env.SPOTIFY_API_CLIENT_SECRET!));
+    if (!accessToken)
+        return asApp().catch((error: unknown) => { throw withoutAccount(error, user) });
 
     try {
-        return await getSpotifyData(api, uri, simplified, true);
+        return await load(SpotifyApi.withAccessToken(process.env.SPOTIFY_API_CLIENT_ID, accessToken));
     } catch (error) {
+        // Spotify gives the app itself no playlist's tracks, and limits it together with its accounts
+        if (!uri.startsWith('spotify:album:') || error instanceof RateLimitExceededError)
+            throw error;
 
-        if (accessToken) {
-            console.log(`User token failed for ${uri}, retrying with client credentials...`);
-            const clientApi = SpotifyApi.withClientCredentials(
-                process.env.SPOTIFY_API_CLIENT_ID,
-                process.env.SPOTIFY_API_CLIENT_SECRET
-            );
+        console.log(`User token failed for ${uri}, retrying with client credentials...`);
 
-            return getSpotifyData(clientApi, uri, simplified);
-        }
-
-        // The scraper's own message ("truncated playlist", "artist link", ...) is what the playlist log needs
-        throw error;
+        // The account's own answer says more than the retry's, unless Spotify now limits the app
+        return asApp().catch((retryError: unknown) => { throw retryError instanceof RateLimitExceededError ? retryError : error });
     }
 }

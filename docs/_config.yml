@@ -1,24 +1,21 @@
-title: Spotify to Plex
-description: Sync your Spotify playlists with Plex
+title: Playlists to Plex
+description: Sync your Spotify, ListenBrainz and Apple Music playlists with Plex
 theme: just-the-docs
 url: https://chodeus.github.io
-baseurl: /spotify-to-plex
-
-# Logo in the header
-logo: /assets/images/logo.png
+baseurl: /playlists-to-plex
 
 # Aux links in header
 aux_links:
-  GitHub: https://github.com/chodeus/spotify-to-plex
+  GitHub: https://github.com/chodeus/playlists-to-plex
 
 # Footer
-footer_content: "Based on <a href=\"https://github.com/jjdenhertog/spotify-to-plex\">spotify-to-plex</a> by Jaap den Hertog. Apache License 2.0."
+footer_content: "Playlists to Plex is licensed under the GNU Affero General Public License 3.0. Based on <a href=\"https://github.com/jjdenhertog/spotify-to-plex\">spotify-to-plex</a> by Jaap den Hertog."
 
 # Enable search
 search_enabled: true
 
 # Color scheme
-color_scheme: dark
+color_scheme: app
 
 # Exclude from Jekyll processing (keep callback.html, just exclude from nav via front matter)
 exclude:

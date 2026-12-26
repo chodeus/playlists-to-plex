@@ -25,7 +25,7 @@ function fakeSlskd() {
     } as unknown as ReturnType<typeof axios.create>);
 }
 
-function configure(matchFilters: string[]) {
+function configure(matchFilters: string[], allowedExtensions?: string[]) {
     const musicSearchConfig = { ...DEFAULT_MUSIC_SEARCH_CONFIG, matchFilters };
     setMatchFilters(musicSearchConfig);
     setState({ baseUrl: 'http://slskd.test', apiKey: 'key' }, {
@@ -34,7 +34,8 @@ function configure(matchFilters: string[]) {
         searchApproaches: [{ id: 'normal' }],
         textProcessing: musicSearchConfig.textProcessing,
         musicSearchConfig,
-        searchTimeout: 5000
+        searchTimeout: 5000,
+        allowedExtensions
     });
 }
 
@@ -71,6 +72,12 @@ describe('slskd track search', () => {
         expect(post.mock.calls[0]?.[1]).not.toHaveProperty('timeout');
     });
 
+    it.each(['Completed, Errored', 'Completed, Cancelled'])('marks a song as failed when slskd ends its search as "%s"', async state => {
+        searchState = state;
+
+        expect(await newTrackSearch(approaches, wanted)).toMatchObject({ failed: true, result: [] });
+    });
+
     // A duration-guarded row fails when either side has no length
     it('checks a file against the wanted length under a duration filter', async () => {
         configure(['artist:match AND title:match AND duration:similarity>=0.65']);
@@ -92,6 +99,54 @@ describe('slskd track search', () => {
         ];
 
         await expect(found()).resolves.toEqual(['free', 'slow', 'no-slot', 'busy', 'free-mp3']);
+    });
+
+    it('offers each user of two that share the file under one path', async () => {
+        peers = [
+            { username: 'busy', queueLength: 80, files: [{ filename: file('a') }] },
+            { username: 'free', uploadSpeed: 500_000, hasFreeUploadSlot: true, files: [{ filename: file('a') }] }
+        ];
+
+        await expect(found()).resolves.toEqual(['free', 'busy']);
+    });
+
+    it.each([
+        ['the order of the list, and nothing else', ['mp3', '.FLAC'], ['mp3', 'flac']],
+        ['the order of the list, not the one that is best by itself', ['ogg', 'mp3', 'flac'], ['ogg', 'mp3', 'flac']],
+        ['lossless first when the list is empty', [], ['flac', 'mp3', 'ogg', 'xyz']],
+        ['lossless first without a list', undefined, ['flac', 'mp3', 'ogg', 'xyz']]
+    ])('takes file types in %s', async (_, allowed, expected) => {
+        configure(['artist:match AND title:match'], allowed);
+        peers = ['ogg', 'xyz', 'mp3', 'flac'].map(type => ({ username: type, files: [{ filename: file('a', type) }] }));
+
+        await expect(found()).resolves.toEqual(expected);
+    });
+
+    it('searches without the quotes where a search approach removes them', async () => {
+        await newTrackSearch([{ id: 'normal' }, { id: 'filtered', removeQuotes: true }], { ...wanted, title: "Don't Stop" });
+
+        expect(post.mock.calls.map(([, { searchText }]) => searchText)).toEqual(['some band don t stop', 'some band dont stop']);
+    });
+
+    it('tells a search that slskd did not run from a song that nobody shares', async () => {
+        await expect(newTrackSearch(approaches, wanted)).resolves.not.toHaveProperty('failed');
+
+        vi.spyOn(console, 'error').mockImplementation(() => { /* expected */ });
+        clearSearchCache();
+        post.mockRejectedValue(new Error('slskd is down'));
+
+        await expect(newTrackSearch(approaches, wanted)).resolves.toMatchObject({ result: [], failed: true });
+    });
+
+    it('tells in an analysis that a search failed, though another one found the song', async () => {
+        peers = [{ username: 'peer', files: [{ filename: file('Album') }] }];
+        vi.spyOn(console, 'error').mockImplementation(() => { /* expected */ });
+        post.mockRejectedValueOnce(new Error('slskd is down'));
+
+        const result = await newTrackSearch([{ id: 'normal' }, { id: 'filtered', removeQuotes: true }], { ...wanted, title: "Some 'Song'" }, true);
+
+        expect(result).toMatchObject({ failed: true, queries: [{ approach: 'filtered' }] });
+        expect(result.result.map(({ username }) => username)).toEqual(['peer']);
     });
 
     // A fast peer with a queue starts later than an idle one whose speed was never measured

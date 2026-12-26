@@ -1,5 +1,5 @@
 # yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
-# pnpm/turbo monorepo: apps/{web,sync-worker,spotify-scraper} + packages/*.
+# pnpm monorepo: apps/{web,sync-worker,spotify-scraper} + packages/*.
 # One image is built from the root Dockerfile and published by docker-publish.yml.
 language: en-US
 reviews:
@@ -32,13 +32,10 @@ reviews:
     - "!**/.next/**"
     - "!**/*.png"
     # Not used on this install (Lidarr does the downloading; no saved albums)
-    - "!packages/tidal-music-search/**"
     - "!packages/slskd-music-search/**"
     - "!apps/sync-worker/src/jobs/albums.ts"
     - "!apps/sync-worker/src/jobs/slskd.ts"
-    - "!apps/sync-worker/src/utils/findMissingTidal*"
     - "!apps/web/pages/api/slskd/**"
-    - "!apps/web/pages/api/tidal/**"
     - "!apps/web/src/components/SlskdSettings.tsx"
     - "!packages/plex-config/src/functions/*Slskd*"
 

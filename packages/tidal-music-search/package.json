@@ -7,7 +7,7 @@
         "search",
         "music"
     ],
-    "license": "MIT",
+    "license": "AGPL-3.0-only",
     "exports": {
         "./*": {
             "types": "./dist/*.d.ts",
@@ -33,9 +33,10 @@
         "node": ">=22.13.0"
     },
     "dependencies": {
+        "@spotify-to-plex/http-client": "workspace:*",
         "@spotify-to-plex/music-search": "workspace:*",
-        "@spotify-to-plex/shared-types": "workspace:*",
-        "axios": "^1.22.0",
+        "@spotify-to-plex/shared-utils": "workspace:*",
+        "axios": "^1.23.0",
         "qs": "^6.17.2"
     },
     "devDependencies": {

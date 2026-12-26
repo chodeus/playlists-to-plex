@@ -1,3 +1,4 @@
+import { describeHttpError } from '@spotify-to-plex/http-client/describeHttpError';
 import { getSlskdSettings } from "@spotify-to-plex/plex-config/functions/getSlskdSettings";
 import { getStorageDir } from "@spotify-to-plex/shared-utils/utils/getStorageDir";
 import { SlskdSyncLog } from "@spotify-to-plex/shared-types/slskd/SlskdSyncLog";
@@ -20,6 +21,14 @@ import { setMusicSearchConfig as setMusicSearchMatchFilters } from "@spotify-to-
 export async function syncSlskd() {
     // A second start while a run is going - two clicks, or by hand during the scheduled run - ends at once
     return runExclusive('slskd', () => runSlskd());
+}
+
+async function answeredSearch(...search: Parameters<typeof newTrackSearch>) {
+    const result = await newTrackSearch(...search);
+    if (result.failed)
+        throw new Error('SLSKD did not answer every search');
+
+    return result;
 }
 
 async function runSlskd() {
@@ -133,7 +142,7 @@ async function runSlskd() {
                 console.log(`🔍 Searching for: ${track.artist_name} - ${track.track_name}`);
 
                 // Use the new search package with progressive fallback
-                const searchResult = await newTrackSearch(
+                const searchResult = await answeredSearch(
                     searchApproaches,
                     {
                         id: trackKey,
@@ -252,7 +261,7 @@ function run() {
             console.log('SLSKD sync completed');
         })
         .catch((e: unknown) => {
-            console.error('SLSKD sync failed:', e);
+            console.error(`SLSKD sync failed: ${describeHttpError(e)}`);
         });
 }
 

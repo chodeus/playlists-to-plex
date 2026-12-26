@@ -163,10 +163,10 @@ describe('search', () => {
     });
 
     it('never reads two titles of nothing but punctuation as one name', async () => {
-        // Both reduce to '', so only the guard keeps the same-length other song from going first
+        // Nothing is left of either without its punctuation
         plexAnswers({ '???': [copy('7', '???', 300), copy('8', '!!!', 210, 'Other')] });
 
-        expect(await resultKeys(configWith(GUARDED), wanted('???', 210))).toEqual(['7', '8']);
+        expect(await resultKeys(configWith(GUARDED), wanted('???', 210))).toEqual(['7']);
     });
 
     it('stops at the first approach when Spotify gives no duration', async () => {
@@ -185,6 +185,17 @@ describe('search', () => {
 
         expect(response?.result.map(item => item.id)).toEqual(['/library/metadata/1']);
         expect(response?.failed).toBeUndefined();
+    });
+
+    it('tells in an analysis that an approach errored, though another one found the song', async () => {
+        searchForTrackMock.mockImplementation((_uri: string, _token: string, _artist: string, track: string) =>
+            (track == 'paper lanterns' ? Promise.reject(new Error('Plex answered 500')) : Promise.resolve([ALBUM_MIX])));
+
+        const response = await analyze(configWith(GUARDED), wanted('Paper Lanterns - Radio Edit', 210));
+
+        expect(keysOf(response)).toEqual(['1']);
+        expect(response.queries?.map(query => query.approach)).toEqual(['normal']);
+        expect(response.failed).toBe(true);
     });
 
     it('reports a failed search when every approach errored', async () => {

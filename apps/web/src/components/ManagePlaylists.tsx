@@ -1,225 +1,147 @@
  
 import { errorBoundary } from "@/helpers/errors/errorBoundary";
-import { filterUnique } from "@spotify-to-plex/shared-utils/array/filterUnique";
-// MIGRATED: Updated to use shared utils package
 import { SavedItem } from "@spotify-to-plex/shared-types/spotify/SavedItem";
 // MIGRATED: Updated to use shared types package
-import { Box, Button, CircularProgress, Divider, Paper, TextField, Typography } from "@mui/material";
-import Grid from '@mui/material/Grid';
+import { Add, Tune } from "@mui/icons-material";
+import { Alert, Box, Button, CircularProgress, Paper, Typography } from "@mui/material";
 import axios from "axios";
-import { ChangeEvent, useCallback, useEffect, useMemo, useState } from "react";
-import { clearListSelection, useListSelection } from "@/hooks/useListSelection";
-import ManagePlaylistItem from "./ManagePlaylistItem";
-import PlaylistItemSettings from "./PlaylistSyncSettings";
+import Link from "next/link";
+import Router, { useRouter } from "next/router";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { cardSource, groupByLabel, groupNames, sourceCounts } from "@/helpers/playlistCard";
+import { emptySelection, nextSelection, type SelectionState } from "@/hooks/listSelection";
+import { usePolled } from "@/hooks/usePolled";
+import type { LastSyncs } from "@/pages/api/saved-items/last-sync";
+import AddPlaylist from "./AddPlaylist";
+import ItemSettingsDialog from "./ItemSettingsDialog";
+import PlaylistCard from "./PlaylistCard";
+import SourceChip, { type CardSource } from "./SourceChip";
 
 export default function ManagePlaylists() {
     const [loading, setLoading] = useState(true)
-    const [searchInput, setSearchInput] = useState<string>('')
     const [items, setItems] = useState<SavedItem[]>([])
-    const [generating, setGenerating] = useState<boolean>(false);
-    const selectedItems = useListSelection()
+    const [failed, setFailed] = useState(false)
 
-    ///////////////////////////////
     // Load data
-    ///////////////////////////////
+    const loadSavedItems = useCallback((onError?: () => void) => errorBoundary(async () => {
+        const result = await axios.get<SavedItem[]>(`/api/saved-items`)
+        setItems(result.data)
+        setFailed(false)
+        setLoading(false)
+    }, onError, !!onError), [])
+    const reloadSavedItems = useCallback(() => { loadSavedItems() }, [loadSavedItems])
+
     useEffect(() => {
-        errorBoundary(async () => {
-            const result = await axios.get<SavedItem[]>(`/api/saved-items`)
-            setItems(result.data)
-            setLoading(false)
-        }, () => {
-            setLoading(false)
-        })
-    }, [])
+        // Said in the page: an empty list would mean that nothing is saved
+        loadSavedItems(() => setFailed(true))
+    }, [loadSavedItems])
 
-    const labels = useMemo(() => {
-        return items
-            .map(item => item.label || "")
-            .filter(item => !!item)
-            .filter(filterUnique)
-            .sort((a, b) => a.localeCompare(b))
-    }, [items])
+    const labels = useMemo(() => groupNames(items), [items]);
 
-    const groupedItems = useMemo(() => {
-        // Sort labels alphabetically but keep "Uncategorized" at the beginning
-        const sortedLabels = Array.from(new Set(items.map(item => item.label || "Uncategorized")))
-            .sort((a, b) => {
-                if (a === "Uncategorized") return -1;
+    // The items of one source, or all
+    const { data: lastSyncs } = usePolled<LastSyncs>('/api/saved-items/last-sync');
+    // In the address, so that the Sources page can link to one source's items: /?source=applemusic, and to the add box: /?add
+    const router = useRouter();
+    const { source: picked, add } = router.query;
+    const onPick = useCallback((source?: CardSource) => { router.replace({ pathname: '/', query: source ? { source } : {} }, undefined, { shallow: true, scroll: false }) }, [router]);
+    const sources = useMemo(() => sourceCounts(items), [items]);
+    // Its last item may be gone since it was picked
+    const shownSource = sources.find(({ source }) => source === picked)?.source;
+    const groups = useMemo(() => groupByLabel(shownSource ? items.filter(item => cardSource(item) === shownSource) : items), [items, shownSource]);
 
-                if (b === "Uncategorized") return 1;
+    const onAdded = useCallback((added: SavedItem[]) => {
+        setItems(added);
+        // The filter may hide the new item. Not after the page was left: this would lead back to it
+        if (Router.pathname === '/')
+            onPick();
+    }, [onPick]);
 
-                return a.localeCompare(b);
-            });
+    const visibleIds = useMemo(() => groups.flatMap(([, groupItems]) => groupItems.map(item => item.id)), [groups]);
 
-        const groups: Record<string, SavedItem[]> = {};
+    // Selecting several; undefined while none are being selected
+    const [selecting, setSelecting] = useState<SelectionState>();
+    const selectedItems = useMemo(() => items.filter(item => selecting?.selection.has(item.id)), [items, selecting]);
+    const onStartSelecting = useCallback(() => setSelecting(emptySelection), []);
+    const onStopSelecting = useCallback(() => setSelecting(undefined), []);
+    const onSelect = useCallback((id: string, shiftKey: boolean) => setSelecting(state => state && nextSelection(state, { id, shiftKey, orderedIds: visibleIds })), [visibleIds]);
 
-        sortedLabels.forEach(label => {
-            groups[label] = [];
-        });
+    // Settings, of one or of the selected items
+    const [settingsFor, setSettingsFor] = useState<SavedItem[]>([]);
+    const onSettings = useCallback((item: SavedItem) => setSettingsFor([item]), []);
+    const onSelectedSettings = useCallback(() => setSettingsFor(selectedItems), [selectedItems]);
+    const onCloseSettings = useCallback(() => setSettingsFor([]), []);
+    const onSettingsSaved = useCallback(() => {
+        setSettingsFor([]);
+        setSelecting(undefined);
+        reloadSavedItems();
+    }, [reloadSavedItems]);
 
-        items.forEach(item => {
-            const label = item?.label || "Uncategorized";
-            if (groups[label]) {
-                groups[label].push(item);
-            }
-        });
-
-        return groups;
-    }, [items]);
-
-    const orderedIds = useMemo(() => {
-        const ids: string[] = [];
-        Object.entries(groupedItems).forEach(([_, groupItems]) => {
-            groupItems.forEach(item => {
-                ids.push(item.id);
-            });
-        });
-
-        return ids;
-    }, [groupedItems]);
-
-    const reloadSavedItems = useCallback(() => {
-        errorBoundary(async () => {
-            const result = await axios.get<SavedItem[]>(`/api/saved-items`)
-            setItems(result.data)
-        })
-    }, [])
-
-    ///////////////////////////////
-    // Add Item
-    ///////////////////////////////
-    const onChangeSpotifyInput = useCallback((e: ChangeEvent<HTMLInputElement>) => {
-        setSearchInput(e.currentTarget.value)
-    }, [])
-
-    const onAddPlaylistClick = useCallback(() => {
-        errorBoundary(async () => {
-            setGenerating(true);
-
-            const result = await axios.post<SavedItem[]>(`/api/saved-items`, {
-                search: searchInput
-            })
-            setItems(result.data)
-            setSearchInput('')
-            setGenerating(false);
-
-        }, () => {
-            setGenerating(false);
-        })
-    }, [searchInput])
-
-    //////////////////////////////////
-    // Selecting multiple
-    //////////////////////////////////
-    const [editMultipleItems, setEditMultipleItems] = useState<SavedItem[]>([])
-    const onEditSettingsClick = useCallback(() => {
-        setEditMultipleItems(items.filter(item => selectedItems.has(item.id)))
-    }, [items, selectedItems])
-    const onCloseMultipleEditItem = useCallback((reload?: boolean) => {
-        setEditMultipleItems([])
-        clearListSelection()
-
-        if (reload)
-            reloadSavedItems()
-    }, [reloadSavedItems])
-
-    //////////////////////////////////
-    // Show selection
-    //////////////////////////////////
+    if (failed)
+        return (
+            <>
+                <Typography variant="h1" sx={{ mb: 3 }}>Playlists</Typography>
+                <Alert severity="error" action={<Button color="inherit" size="small" onClick={reloadSavedItems}>Reload list</Button>}>
+                    The list could not be loaded
+                </Alert>
+            </>
+        );
 
     return (
         <>
-            {loading ?
-                <Box sx={{ textAlign: 'center', p: 2 }}><CircularProgress /></Box>
-                :
-                <>
-                    <Paper elevation={0} sx={{ p: 2, mb: 2, bgcolor: 'action.hover' }}>
-                        <Box
-                            sx={{
-                                maxWidth: 560
-                            }} >
-                            <Typography
-                                variant="body2"
-                                sx={{
-                                    mb: 0.5
-                                }}>
-                                Add a Spotify playlist or album, or a public ListenBrainz or Apple Music playlist. Once added you can sync it with Plex or change settings for the automated synchronisation.
-                            </Typography>
-                            <Divider sx={{ mt: 2, mb: 2 }} />
-                            <Typography
-                                variant="h6"
-                                sx={{
-                                    mb: 1
-                                }}>
-                                Add Playlist or Album
-                            </Typography>
-                            <Typography
-                                variant="body2"
-                                sx={{
-                                    mb: 1
-                                }}>
-                                The following inputs are supported:
-                            </Typography>
-                            <Box component="ul" sx={{ mt: 1, mb: 2, pl: 2, fontSize: ".9em" }}>
-                                <Box component="li" sx={{ mb: 0.5 }}>
-                                    Spotify URL (e.g. https://open.spotify.com/playlist/37i9dQZF1EQqA6klNdJvwx )
+            <Box sx={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: '16px 40px', mb: 3 }}>
+                <Typography variant="h1">Playlists</Typography>
+                {!loading && <AddPlaylist onAdded={onAdded} autoFocus={add !== undefined} />}
+            </Box>
+            {!!loading && <Box sx={{ textAlign: 'center', p: 2 }}><CircularProgress /></Box>}
+            {!loading && items.length === 0 &&
+                <Paper elevation={0} sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1.5, px: 3, py: 7, bgcolor: 'action.hover', border: 1, borderColor: 'divider', textAlign: 'center' }}>
+                    <Typography variant="h5" component="h2">No playlists yet</Typography>
+                    <Typography sx={{ maxWidth: 520, color: 'text.secondary' }}>
+                        Paste a link from Spotify, ListenBrainz or Apple Music in the box above, or connect Spotify to pick from your own playlists.
+                    </Typography>
+                    <Button component={Link} href="/sources" startIcon={<Add />}>Connect Spotify</Button>
+                </Paper>
+            }
+            {items.length > 0 &&
+                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+                    {selecting ?
+                        <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1, position: 'sticky', top: 8, zIndex: 1, p: '8px 8px 8px 18px', bgcolor: '#2e270f', border: '1px solid #6b5514', borderRadius: 2 }}>
+                            <Box sx={{ mr: 'auto' }}>{selectedItems.length === 0 ? 'Click the ones to change' : `${selectedItems.length} selected`}</Box>
+                            <Button variant="contained" startIcon={<Tune />} disabled={selectedItems.length === 0} onClick={onSelectedSettings}>Settings</Button>
+                            <Button onClick={onStopSelecting}>Cancel</Button>
+                        </Box> :
+                        <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 1.5 }}>
+                            {sources.length > 1 &&
+                                <Box role="group" aria-label="Show" sx={{ display: 'flex', gap: 1, maxWidth: '100%', overflowX: 'auto' }}>
+                                    <SourceChip count={items.length} active={!shownSource} onPick={onPick} />
+                                    {sources.map(({ source, count }) => <SourceChip key={source} source={source} count={count} active={source === shownSource} onPick={onPick} />)}
                                 </Box>
-                                <Box component="li" sx={{ mb: 0.5 }}>
-                                    Spotify URI (e.g. spotify:playlist:37i9dQZF1EQqA6klNdJvwx )
-                                </Box>
-                                <Box component="li" sx={{ mb: 0.5 }}>
-                                    URL of a public ListenBrainz playlist (e.g. https://listenbrainz.org/playlist/8a2f6c1e-3b7d-4e9a-9c5f-0d1b2a3c4e5f )
-                                </Box>
-                                <Box component="li" sx={{ mb: 0.5 }}>
-                                    URL of a public Apple Music playlist (e.g. https://music.apple.com/us/playlist/todays-hits/pl.f4d106fed2bd41149aaacabb233eb5eb ). A playlist with more than 300 tracks cannot be added, because its public page lists only the first 300 at present.
-                                </Box>
-                                <Box component="li" sx={{ mb: 0.5 }}>
-                                    Liked songs using format <strong>{'{username}'}:liked</strong> (e.g. john_doe:liked), where username should be replaced with your connected Spotify username
-                                </Box>
-                                {/* <Box component="li">Plex Content id, for <Link href="https://github.com/jjdenhertog/spotify-to-plex/blob/main/README.md#dashboarding" target="_blank">dashboarding</Link> &#40;e.g. /library/metadata/12345 &#41;</Box> */}
-                            </Box>
-                            <TextField
-                                fullWidth
-                                placeholder="Spotify URL/URI, ListenBrainz or Apple Music URL, or Plex ID"
-                                disabled={generating}
-                                value={searchInput}
-                                onChange={onChangeSpotifyInput}
-                                variant="outlined"
-                                size="small" />
-                            <Box
-                                sx={{
-                                    mt: 1
-                                }}>
-                                <Button size="small" disabled={generating || !searchInput.trim()} onClick={onAddPlaylistClick}>Add item</Button>
+                            }
+                            <Button onClick={onStartSelecting} sx={{ ml: 'auto' }}>Select several</Button>
+                        </Box>
+                    }
+                    {groups.map(([label, groupItems]) => (
+                        <Box component="section" key={label}>
+                            <Typography component="h2" sx={{ mb: 1.5, fontSize: 17, fontWeight: 500 }}>{label}</Typography>
+                            <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 340px), 1fr))', gap: 1.5 }}>
+                                {groupItems.map(item => (
+                                    <PlaylistCard
+                                        key={item.id}
+                                        item={item}
+                                        lastSync={lastSyncs?.[item.id]}
+                                        known={!!lastSyncs}
+                                        selected={selecting?.selection.has(item.id)}
+                                        onSelect={onSelect}
+                                        onSettings={onSettings}
+                                        onRemoved={reloadSavedItems} />
+                                ))}
                             </Box>
                         </Box>
-                    </Paper>
-                    <Divider sx={{ mt: 2, mb: 2 }} />
-                    <Box sx={{ display: 'flex', justifyContent: "flex-end", mb: 1 }}>
-                        <Button disabled={selectedItems.size === 0} onClick={onEditSettingsClick} size="small" sx={{ height: 30 }} variant="outlined">Edit selected items</Button>
-                    </Box>
-                    <Paper elevation={0} sx={{ p: 2, mb: 2, bgcolor: 'action.hover' }}>
-                        {!!(Object.keys(groupedItems).length > 0) &&
-                            <>
-                                {Object.entries(groupedItems).map(([label, groupItems]) => (
-                                    <Box key={label} sx={{ mb: 4 }}>
-                                        <Typography variant="h6" sx={{ mb: 2 }}>{label}</Typography>
-                                        <Grid container spacing={2}>
-                                            {groupItems.map(item => (
-                                                <Grid size={{ xs: 6, sm: 4, md: 4, lg: 3 }} key={item.id}>
-                                                    <ManagePlaylistItem item={item} orderedIds={orderedIds} labels={labels} reloadSavedItems={reloadSavedItems} />
-                                                </Grid>
-                                            ))}
-                                        </Grid>
-                                    </Box>
-                                ))}
-                            </>
-                        }
-                    </Paper>
-                </>
+                    ))}
+                </Box>
             }
 
-            {!!(editMultipleItems.length > 0) && <PlaylistItemSettings items={editMultipleItems} labels={labels} onClose={onCloseMultipleEditItem} />}
+            {settingsFor.length > 0 && <ItemSettingsDialog items={settingsFor} labels={labels} onClose={onCloseSettings} onSaved={onSettingsSaved} />}
         </>
     );
 }

@@ -6,7 +6,7 @@ has_children: true
 
 # Integrations
 
-Spotify to Plex supports several integrations to help you download missing tracks and find alternatives.
+Playlists to Plex supports several integrations to help you download missing tracks and find alternatives.
 
 ---
 
@@ -18,6 +18,7 @@ Spotify to Plex supports several integrations to help you download missing track
 | [SLSKD](slskd) | P2P downloads from Soulseek network |
 | [Tidal](tidal) | Find and match tracks on Tidal |
 | [MQTT / Home Assistant](mqtt) | Publish categorized playlists to Home Assistant |
+| [Discord notifications](discord) | A message when something did not sync |
 
 ---
 
@@ -46,4 +47,4 @@ With Tidal credentials configured, you can match missing songs with Tidal to fin
 Publish your categorized playlists and albums to Home Assistant via MQTT. This enables smart home scenarios like "play a random jazz playlist".
 
 {: .note }
-This is a specialized feature for home automation. It requires you to assign categories (labels) to your saved items.
+This is a specialized feature for home automation. It requires you to give your saved items a group.

@@ -1,7 +1,7 @@
+import { describeHttpError } from '@spotify-to-plex/http-client/describeHttpError';
 import { SearchResponse } from "@spotify-to-plex/plex-music-search/types/SearchResponse";
 import { getMusicSearchConfig } from "@spotify-to-plex/music-search/functions/getMusicSearchConfig";
 import { matchPlaylistTracks } from "./matchPlaylistTracks";
-import { getPlexPlaylists } from "../utils/getPlexPlaylists";
 import { getSavedPlaylists } from "../utils/getSavedPlaylists";
 import { getNestedSyncLogsForType } from "../utils/getNestedSyncLogsForType";
 import { startSyncType } from "../utils/startSyncType";
@@ -17,10 +17,10 @@ import { putPlexCollection } from "../utils/putPlexCollection";
 import { plexItemsFor } from "../utils/plexItemsFor";
 import { plexTargetOf } from "@spotify-to-plex/shared-types/spotify/PlexTargets";
 import { plexSettingsForUser, withPlexConnection } from "@spotify-to-plex/plex-helpers/utils/plexSettingsFor";
-import { findPlaylist } from "@spotify-to-plex/plex-helpers/playlist/findPlaylist";
+import { claimItemPlaylist } from "@spotify-to-plex/plex-helpers/playlist/claimItemPlaylist";
 import { getSettings } from "@spotify-to-plex/plex-config/functions/getSettings";
 import { findMissingTracks } from "../utils/findMissingTracks";
-import { emptyMissingLists, missingListsFor, writeMissingLists } from "../utils/missingLists";
+import { emptyMissingLists, missingListsFor, underLastAlbum, writeMissingLists } from "../utils/missingLists";
 import { PLAYLISTS_STATE_FILE, clearSyncState, openSyncState } from "../utils/syncState";
 import { runExclusive } from "@spotify-to-plex/shared-utils/utils/syncLock";
 import { ensurePlexConnection } from "@spotify-to-plex/plex-helpers/utils/ensurePlexConnection";
@@ -37,11 +37,12 @@ export async function syncPlaylists(force = process.argv.slice(2).includes("forc
 async function runPlaylists(force: boolean) {
     // Start sync type logging
     startSyncType('playlists');
-    clearSyncTypeLogs('playlists');
 
     try {
 
         const { toSyncPlaylists } = getSavedPlaylists()
+        // One that is not due keeps its last entry: an error stands until it syncs
+        clearSyncTypeLogs('playlists', toSyncPlaylists.map(({ id }) => id));
         if (hasNothingEnrolled(toSyncPlaylists, 'playlists', 'playlists')) {
             // Same reason as the albums job: stale missing-track files would
             // keep feeding the Lidarr and slskd queues after the last playlist
@@ -63,14 +64,16 @@ async function runPlaylists(force: boolean) {
 
         const syncState = openSyncState(PLAYLISTS_STATE_FILE)
         const lastMissing = syncState.missingTrackIds()
+        const lastLists = syncState.lastLists()
 
         for (let i = 0; i < toSyncPlaylists.length; i++) {
-            const item = toSyncPlaylists[i];
-            if (!item)
-                continue;
-
             // Update progress
             updateSyncTypeProgress('playlists', i + 1, toSyncPlaylists.length);
+
+            // Read anew: the Plex playlist of one removed since the run began may be another item's by now
+            const item = getSavedPlaylists().toSyncPlaylists.find(({ id }) => id === toSyncPlaylists[i]?.id);
+            if (!item)
+                continue;
 
             const { id, title, uri, user, sync_interval } = item;
             const plexTarget = plexTargetOf(item);
@@ -78,7 +81,7 @@ async function runPlaylists(force: boolean) {
             if (isNaN(days))
                 days = 0;
 
-            // The run's logs are cleared above, so the last sync time comes from the stored state
+            // From the stored state: the log also holds failed syncs
             const nextSync = force ? undefined : syncState.notDueUntil(id, days)
             if (nextSync) {
                 console.log(`Next sync on: ${nextSync.toString()}`)
@@ -97,7 +100,8 @@ async function runPlaylists(force: boolean) {
                 //////////////////////////////////
                 // Another source's playlist needs no Spotify credentials. Its loader throws on a failed read,
                 // so only Spotify's can give no data below
-                const data = await loadExternalPlaylist(uri) ?? await loadSpotifyData(uri, user)
+                const external = await loadExternalPlaylist(uri)
+                const data = external ?? await loadSpotifyData(uri, user)
                 if (!data) {
                     logError(itemLog, `Spotify data could not be loaded`)
                     continue;
@@ -135,8 +139,7 @@ async function runPlaylists(force: boolean) {
                 if (plexTarget !== 'collection') {
                     await withPlexConnection(() => plexSettingsForUser(user), async plexConnection => {
                         // Read again on a retry: the first run may have stored the playlist it created
-                        const { playlists } = await getPlexPlaylists()
-                        const plexPlaylist = await findPlaylist(plexConnection, playlists.find(playlist => playlist.id === id)?.plex)
+                        const plexPlaylist = await claimItemPlaylist(plexConnection, id)
                         await putPlexPlaylist(plexConnection, id, plexPlaylist, items, plexTitle, data.image)
                     })
                 }
@@ -150,7 +153,7 @@ async function runPlaylists(force: boolean) {
                 if (unsearched.length > 0)
                     console.log(`Plex or MusicBrainz did not answer for ${unsearched.length} tracks; they keep their status from the last sync`)
 
-                const missingTracks = findMissingTracks(searched, result, lastMissing, standIns)
+                const missingTracks = findMissingTracks(searched, result, lastMissing, standIns).map(track => underLastAlbum(track, lastLists))
                 if (missingTracks.length > 0)
                     console.log(`Missing ${missingTracks.length} tracks`)
 
@@ -159,16 +162,17 @@ async function runPlaylists(force: boolean) {
                 if (plexTarget !== 'playlist')
                     await putPlexCollection(await plexSettingsForUser(), id, items.map(({ key }) => key), plexTitle, data.image)
 
-                syncState.record(id, await missingListsFor(missingTracks))
+                const counts = { first_tracks: external?.first_tracks, songs: data.tracks.length, found: items.length }
+                syncState.record(id, await missingListsFor(missingTracks), counts)
 
                 /////////////////////////////
                 // Store logs
                 /////////////////////////////
-                logComplete(itemLog)
+                logComplete(itemLog, counts)
 
             } catch (e) {
                 const message = e instanceof Error ? e.message : 'Unknown error';
-                logError(itemLog, `Something went wrong while syncing: ${message}`)
+                logError(itemLog, message)
             }
 
         }
@@ -197,7 +201,7 @@ function run() {
             console.log(`Sync complete`)
         })
         .catch((e: unknown) => {
-            console.log(e)
+            console.error(`Sync failed: ${describeHttpError(e)}`)
         })
 }
 

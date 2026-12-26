@@ -19,8 +19,10 @@ RUN pnpm install --frozen-lockfile
 
 RUN pnpm run build:packages
 
+# The commit that Settings > Source code links to
+ARG SOURCE_COMMIT=""
 # Type checking is disabled for this build via next.config.js
-RUN pnpm --filter @spotify-to-plex/web run build
+RUN NEXT_PUBLIC_SOURCE_COMMIT="$SOURCE_COMMIT" pnpm --filter @spotify-to-plex/web run build
 
 # Swap the dev install for the sync worker's production dependencies only: the web app
 # already carries its own in the standalone output, and the jobs run TypeScript through tsx
@@ -38,7 +40,7 @@ FROM node:26.15.1-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae
 # Referenced by the apt layer so a refresh build re-runs the upgrade instead of reusing a cached one
 ARG BUILD_DATE
 
-LABEL net.unraid.docker.icon="https://raw.githubusercontent.com/chodeus/spotify-to-plex/main/apps/web/public/img/logo.png"
+LABEL net.unraid.docker.icon="https://raw.githubusercontent.com/chodeus/playlists-to-plex/main/apps/web/public/img/logo.png"
 
 ENV TZ=UTC \
     LANG=C.UTF-8 \
@@ -99,6 +101,8 @@ COPY --from=node-builder /build/apps/web/dist/standalone/ /app/web/
 COPY --from=node-builder /build/apps/web/dist/static/ /app/web/apps/web/dist/static/
 COPY --from=node-builder /build/apps/web/public/ /app/web/apps/web/public/
 
+COPY --chmod=644 LICENSE NOTICE /app/
+COPY --chmod=u=rwX,go=rX licenses/ /app/licenses/
 COPY supervisor/supervisord.conf /etc/supervisor/conf.d/supervisord.conf
 COPY docker-entrypoint.sh /docker-entrypoint.sh
 

@@ -6,7 +6,7 @@
         "search",
         "music"
     ],
-    "license": "MIT",
+    "license": "AGPL-3.0-only",
     "exports": {
         "./*": {
             "types": "./dist/*.d.ts",
@@ -35,14 +35,13 @@
     "dependencies": {
         "@spotify-to-plex/shared-types": "workspace:*",
         "@spotify-to-plex/shared-utils": "workspace:*",
-        "fs-extra": "^11.4.1",
-        "string-similarity-js": "^2.1.4"
+        "fs-extra": "^11.4.1"
     },
     "devDependencies": {
         "@types/fs-extra": "^11.0.4",
         "@types/node": "^26.6.12",
         "typescript": "~6.0.3",
-        "vite": "^8.4.4",
+        "vite": "^8.4.6",
         "vitest": "^5.1.2"
     }
 }

@@ -2,7 +2,7 @@
     "name": "@spotify-to-plex/sync-worker",
     "version": "1.0.0",
     "private": true,
-    "description": "Background sync worker for Spotify-to-Plex synchronization tasks",
+    "description": "Scheduled sync jobs",
     "main": "dist/index.js",
     "types": "dist/index.d.ts",
     "scripts": {
@@ -16,6 +16,9 @@
         "mqtt": "tsx src/jobs/mqtt.ts",
         "sync:lidarr": "tsx src/jobs/lidarr.ts",
         "sync:slskd": "tsx src/jobs/slskd.ts",
+        "notify": "tsx src/jobs/notify.ts users albums playlists",
+        "notify:lidarr": "tsx src/jobs/notify.ts lidarr",
+        "notify:slskd": "tsx src/jobs/notify.ts slskd",
         "dev:sync:playlists": "dotenv -e ../web/.env.local -- tsx src/jobs/playlists.ts -- force",
         "dev:sync:albums": "dotenv -e ../web/.env.local -- tsx src/jobs/albums.ts -- force",
         "dev:sync:users": "dotenv -e ../web/.env.local -- tsx src/jobs/users.ts -- force",
@@ -38,9 +41,9 @@
         "@spotify-to-plex/slskd-music-search": "workspace:*",
         "@spotify-to-plex/tidal-music-search": "workspace:*",
         "@spotify/web-api-ts-sdk": "^1.2.0",
-        "axios": "^1.22.0",
-        "mqtt": "^5.18.0",
-        "node-cron": "^4.6.0",
+        "axios": "^1.23.0",
+        "mqtt": "^5.18.1",
+        "node-cron": "^4.6.2",
         "tsx": "^4.23.16"
     },
     "devDependencies": {
@@ -48,7 +51,7 @@
         "dotenv-cli": "^11.1.0",
         "eslint": "^10.17.0",
         "typescript": "~6.0.3",
-        "vite": "^8.4.4",
+        "vite": "^8.4.6",
         "vitest": "^5.1.2"
     },
     "engines": {

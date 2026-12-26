@@ -1,7 +1,7 @@
 {
     "name": "@spotify-to-plex/plex-helpers",
     "version": "1.0.0",
-    "description": "Shared Plex helper functions for Spotify to Plex sync",
+    "description": "Shared Plex helper functions",
     "scripts": {
         "build": "tsc",
         "dev": "tsc --watch",
@@ -15,7 +15,7 @@
         "@spotify-to-plex/plex-config": "workspace:*",
         "@spotify-to-plex/shared-types": "workspace:*",
         "@spotify-to-plex/shared-utils": "workspace:*",
-        "axios": "^1.22.0"
+        "axios": "^1.23.0"
     },
     "devDependencies": {
         "@types/node": "^26.6.12",

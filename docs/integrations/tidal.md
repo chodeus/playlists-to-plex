@@ -27,6 +27,7 @@ Add the environment variables to your Docker configuration:
 ```sh
 -e TIDAL_API_CLIENT_ID=YOUR_TIDAL_CLIENT_ID
 -e TIDAL_API_CLIENT_SECRET=YOUR_TIDAL_CLIENT_SECRET
+-e TIDAL_API_COUNTRY_CODE=YOUR_TWO_LETTER_COUNTRY_CODE
 ```
 
 **Docker Compose / Portainer:**
@@ -34,27 +35,33 @@ Add the environment variables to your Docker configuration:
 environment:
     - TIDAL_API_CLIENT_ID=YOUR_TIDAL_CLIENT_ID
     - TIDAL_API_CLIENT_SECRET=YOUR_TIDAL_CLIENT_SECRET
+    - TIDAL_API_COUNTRY_CODE=YOUR_TWO_LETTER_COUNTRY_CODE
 ```
+
+### Your country
+
+Set `TIDAL_API_COUNTRY_CODE` to the two letters of your own country, such as `US` or `AU`. Tidal does not have the same songs in every country, so a link found for another one may not play in yours. Tidal has no worldwide setting: when you leave this one out, it picks a country itself, with about the same songs as `US`.
+
+When you set or change it, the links that were saved before are looked up again.
+
+---
+
+## How a song is found
+
+1. **By its ISRC**, the code that names one recording. Songs in Spotify playlists have one, except in the playlists that Spotify makes itself. This finds the right version even when Tidal writes the title in another way
+2. **By artist and title**, with your match filters, when there is no ISRC, or when Tidal does not have it at the same length. Of the songs that fit, the one with the same length and version, such as `Radio Edit`, comes first
+
+An album is looked up by its artist and name first, and its songs only on that album.
 
 ---
 
 ## Usage
 
-Once configured, you can:
+On a playlist's page, click **View missing songs**. Then:
 
-1. **Match with Tidal** - View missing tracks and match them with Tidal equivalents
-2. **Export Tidal links** - Generate `missing_tracks_tidal.txt` with Tidal links for missing songs
-3. **Verify availability** - Check if tracks are available on Tidal before downloading
-
----
-
-## How It Works
-
-When you view missing tracks, the app can search Tidal for matching songs. This helps you:
-
-- Find the correct track on Tidal for manual download
-- Verify the song exists and is available
-- Get Tidal links for use with other tools
+1. **Load Tidal links** looks up each song on Tidal. The songs that Tidal does not have say so
+2. **Tidal** next to a song opens it on Tidal
+3. **Download Tidal links** saves the links that were found as a text file
 
 ---
 
@@ -91,7 +98,7 @@ services:
         container_name: spotify-to-plex-tidal-downloader
         restart: unless-stopped
         volumes:
-            - '/path/to/spotify-to-plex/config:/app/config'
+            - '/path/to/playlists-to-plex/config:/app/config'
             - '/path/to/music/library:/app/download'
             - '/path/to/tiddl-config:/root/.tiddl'
         environment:
@@ -101,7 +108,7 @@ services:
 ```
 
 {: .important }
-Bind `/app/config` to the **same volume** as Spotify to Plex for seamless integration.
+Bind `/app/config` to the **same volume** as Playlists to Plex for seamless integration.
 
 {: .warning }
 **Disclaimer**: Requires a Tidal HiFi subscription. For private use only. See the [full disclaimer](https://github.com/jjdenhertog/spotify-to-plex-tidal-downloader#disclaimer).

@@ -17,7 +17,7 @@ const playlistTracks: Record<string, typeof tracks> = {
 };
 const spotifyData = (uri: string) => ({ title: 'Playlist', image: '', tracks: playlistTracks[uri] ?? [] });
 
-const { loadSpotifyData, plexTv, connection } = vi.hoisted(() => ({ loadSpotifyData: vi.fn(), plexTv: { get: vi.fn(), post: vi.fn() }, connection: { checked: false } }));
+const { loadSpotifyData, cachedLinks, standIns, plexTv, connection } = vi.hoisted(() => ({ loadSpotifyData: vi.fn(), cachedLinks: [] as object[], standIns: [] as [string, string][], plexTv: { get: vi.fn(), post: vi.fn() }, connection: { checked: false } }));
 vi.mock('@spotify-to-plex/http-client/plexTvClient', () => ({ plexTvClient: plexTv }));
 
 // The job finds its Plex connection only after the connection check has run
@@ -25,8 +25,9 @@ vi.mock('@spotify-to-plex/plex-config/functions/getSettings', () => ({ getSettin
 vi.mock('@spotify-to-plex/plex-helpers/utils/ensurePlexConnection', () => ({ ensurePlexConnection: vi.fn(async () => { connection.checked = true }) }));
 vi.mock('@spotify-to-plex/music-search/functions/getMusicSearchConfig', () => ({ getMusicSearchConfig: async () => ({ searchApproaches: [{ id: 'normal' }] }) }));
 vi.mock('@spotify-to-plex/http-client/AxiosRequest', () => ({ AxiosRequest: { get: vi.fn() } }));
+vi.mock('@/helpers/errors/generateError', async () => import('../../../web/src/helpers/errors/generateError'));
 vi.mock('../utils/loadSpotifyData', () => ({ loadSpotifyData }));
-vi.mock('../utils/getCachedPlexTracks', () => ({ getCachedPlexTracks: async () => ({ result: [], add: vi.fn(), markChecked: vi.fn(), recheck: [], standIns: new Map() }) }));
+vi.mock('../utils/getCachedPlexTracks', () => ({ getCachedPlexTracks: async () => ({ result: cachedLinks, add: vi.fn(), markChecked: vi.fn(), recheck: [], standIns: new Map(standIns) }) }));
 vi.mock('../utils/matchByIsrc', () => ({ matchByIsrc: async (_config: unknown, results: unknown) => results }));
 vi.mock('../utils/putPlexTracks', () => ({ putPlexPlaylist: vi.fn() }));
 vi.mock('../utils/findMissingTidalTracks', () => ({ findMissingTidalTracks: async () => [] }));
@@ -64,6 +65,8 @@ const spotifyList = () => read('missing_tracks_spotify.txt')
 
 beforeEach(() => {
     connection.checked = false;
+    cachedLinks.length = 0;
+    standIns.length = 0;
     dir = mkdtempSync(join(tmpdir(), 'playlists-job-'));
     process.env.STORAGE_DIR = dir;
     enrol({ id: 'p1', interval: '0' });
@@ -71,7 +74,10 @@ beforeEach(() => {
     vi.spyOn(console, 'log').mockImplementation(() => { /* expected */ });
 });
 
-afterEach(() => { rmSync(dir, { recursive: true, force: true }) });
+afterEach(() => {
+    vi.useRealTimers();
+    rmSync(dir, { recursive: true, force: true });
+});
 
 describe('syncPlaylists missing lists', () => {
     it('still rewrites the lists when Plex could not search one track', async () => {
@@ -80,6 +86,32 @@ describe('syncPlaylists missing lists', () => {
         expect(existsSync(join(dir, 'missing_tracks_spotify.txt'))).toBe(true);
         expect(read('missing_tracks_spotify.txt')).toBe(`https://open.spotify.com/track/${sp('gone')}`);
         expect(JSON.parse(read('missing_tracks_lidarr.json'))).toEqual([{ artist_name: 'Artist', album_name: 'Album', spotify_album_id: 'al1' }]);
+    });
+
+    it('counts every listing of a song, those Plex has, and drops the counts when the next sync fails', async () => {
+        const [gone, unasked] = tracks;
+        const [inPlex] = playlistTracks['spotify:playlist:p2'] ?? [];
+        cachedLinks.push({ id: sp('fresh'), title: 'Fresh', artist: 'Artist', album: 'New', result: [{ id: '/library/metadata/1' }] });
+        loadSpotifyData.mockResolvedValue({ title: 'Playlist', image: '', tracks: [gone, inPlex, unasked, inPlex, gone] });
+        const logged = () => JSON.parse(read('sync_log.json')).playlists[0];
+
+        await syncPlaylists(false);
+        expect(readState().p1).toMatchObject({ songs: 5, found: 2 });
+        expect(logged()).toMatchObject({ songs: 5, found: 2 });
+
+        loadSpotifyData.mockResolvedValue(null);
+        await syncPlaylists(false);
+        expect(readState().p1).toMatchObject({ songs: 5, found: 2 });
+        expect(logged().error).toBeTruthy();
+        expect(logged()).not.toHaveProperty('songs');
+        expect(logged()).not.toHaveProperty('found');
+    });
+
+    it('counts a song that keeps its saved match while Plex does not answer', async () => {
+        standIns.push([sp('unasked'), '/library/metadata/2']);
+
+        await syncPlaylists(false);
+        expect(readState().p1).toMatchObject({ songs: 2, found: 1 });
     });
 
     it('keeps an unsearched track in the lists when the last sync had it missing', async () => {
@@ -101,6 +133,20 @@ describe('syncPlaylists missing lists', () => {
 
         expect(spotifyList()).toEqual(['gone', 'old']);
         expect(readState().p2).toEqual(p2);
+    });
+
+    it('keeps the album of a song still missing for Lidarr when Spotify gives no albums, sync after sync', async () => {
+        const [id, albumId] = [sp('gone'), sp('album')];
+        const last = await missingListsFor([{ id, title: 'Gone', album: 'Album (Deluxe)', album_id: albumId, album_artist: 'Artist, Band', artists: ['Artist'] }]);
+        saveState({ p1: { synced_at: Date.now() - DAY, missing: last } });
+        loadSpotifyData.mockResolvedValue({ title: 'Playlist', image: '', tracks: [{ id, title: 'Gone', album: 'Album', album_id: 'unknown', artists: ['Artist'] }] });
+
+        for (const run of ['first', 'second']) {
+            await syncPlaylists(true);
+
+            expect(JSON.parse(read('missing_tracks_lidarr.json')), run).toEqual([{ artist_name: 'Artist, Band', album_name: 'Album (Deluxe)', spotify_album_id: albumId }]);
+            expect(readState().p1.missing, run).toEqual(last);
+        }
     });
 
     it('keeps the last lists when no playlist has synced yet', async () => {
@@ -129,6 +175,35 @@ describe('syncPlaylists missing lists', () => {
 
         expect(readState()).toEqual({});
         expect(read('missing_tracks_spotify.txt')).toBe('');
+    });
+});
+
+describe('syncPlaylists log', () => {
+    const logged = () => JSON.parse(read('sync_log.json')).playlists.map(({ id, error }: { id: string; error?: string }) => ({ id, error }));
+
+    it('names a playlist renamed since its last sync by its new name', async () => {
+        await syncPlaylists(true);
+        writeFileSync(join(dir, 'spotify_saved_items.json'), read('spotify_saved_items.json').replace('"title":"p1"', '"title":"Renamed"'));
+        await syncPlaylists(true);
+
+        expect(JSON.parse(read('sync_log.json')).playlists.map((log: { title: string }) => log.title)).toEqual(['Renamed']);
+    });
+
+    it('keeps the error of a playlist that is not due until it syncs, and drops the entry of one no longer enrolled', async () => {
+        enrol({ id: 'p1', interval: '7' }, { id: 'p2', interval: '7' });
+        await syncPlaylists(true);
+        loadSpotifyData.mockResolvedValue(null);
+        await syncPlaylists(true);
+        const error = 'Spotify data could not be loaded';
+        expect(logged()).toEqual([{ id: 'p1', error }, { id: 'p2', error }]);
+
+        enrol({ id: 'p1', interval: '7' });
+        await syncPlaylists(false);
+        expect(logged()).toEqual([{ id: 'p1', error }]);
+
+        loadSpotifyData.mockImplementation(async (uri: string) => spotifyData(uri));
+        await syncPlaylists(true);
+        expect(logged()).toEqual([{ id: 'p1', error: undefined }]);
     });
 });
 
@@ -171,6 +246,64 @@ describe('syncPlaylists intervals', () => {
         await syncPlaylists(true);
 
         expect(spotifyList()).toEqual(['fresh']);
+    });
+});
+
+describe('syncPlaylists with an Apple Music playlist', () => {
+    const APPLE = 'pl.u-AbCd3fGh1Jk';
+    // A one-track playlist's page as music.apple.com serves it, cut to the fields the reader takes; the loader runs for real
+    const page = (rest = {}) => ({ data: `<script id="serialized-server-data">${JSON.stringify({ data: [{ data: { ...rest, sections: [
+        { itemKind: 'containerDetailHeaderLockup', items: [{ title: 'Dinner Mix', trackCount: 1 }] },
+        { itemKind: 'trackLockup', items: [{ title: 'Housewife', artistName: 'Tate McRae', contentDescriptor: { kind: 'song', identifiers: { storeAdamID: '6822497774' } } }] }
+    ] } }] })}</script>` });
+
+    // What the Playlists page reads of the files this job writes
+    async function lastSyncs() {
+        const { default: handler } = await import('../../../web/pages/api/saved-items/last-sync');
+        let answer: unknown;
+        const res = { status: () => res, json: (body: unknown) => { answer = body }, setHeader: () => res, end: () => res };
+        await handler({ method: 'GET', url: '/api/saved-items/last-sync', headers: {}, query: {} } as never, res as never);
+
+        return answer;
+    }
+
+    it('syncs the listed tracks of a longer playlist and logs how many the page lists, until it lists them all', async () => {
+        // One time for the log and the state: a millisecond between them changes what the page shows
+        vi.useFakeTimers({ toFake: ['Date'] });
+        const appleMusic = vi.spyOn(axios, 'get').mockResolvedValue(page({ nextIntent: { $kind: 'PlaylistPaginationIntent' } }));
+        enrol({ id: APPLE, interval: '0', uri: `applemusic:playlist:us:${APPLE}` });
+        const logged = () => JSON.parse(read('sync_log.json')).playlists.map(({ error, first_tracks: firstTracks }: { error?: string; first_tracks?: number }) => ({ error, firstTracks }));
+
+        await syncPlaylists(false);
+        expect(logged()).toEqual([{ error: undefined, firstTracks: 1 }]);
+        expect(readState()[APPLE].first_tracks).toBe(1);
+        expect(JSON.parse(read('missing_tracks_slskd.json'))).toMatchObject([{ spotify_id: '6822497774', track_name: 'Housewife' }]);
+
+        appleMusic.mockRejectedValue(new Error('no answer'));
+        const synced = readState()[APPLE].synced_at;
+        expect(await lastSyncs()).toEqual({ [APPLE]: { synced_at: synced, first_tracks: 1, songs: 1, found: 0 } });
+        await syncPlaylists(false);
+        expect(await lastSyncs()).toEqual({ [APPLE]: { synced_at: synced, first_tracks: 1, songs: 1, found: 0, error: expect.stringContaining('Apple Music could not be read'), failed_at: expect.any(Number) } });
+
+        appleMusic.mockResolvedValue(page());
+        await syncPlaylists(false);
+        expect(logged()).toEqual([{ error: undefined, firstTracks: undefined }]);
+        expect(readState()[APPLE].first_tracks).toBeUndefined();
+        appleMusic.mockRestore();
+    });
+
+    it('drops the count of the sync before when the page cannot be read', async () => {
+        const appleMusic = vi.spyOn(axios, 'get').mockResolvedValue(page({ nextIntent: { $kind: 'PlaylistPaginationIntent' } }));
+        enrol({ id: APPLE, interval: '0', uri: `applemusic:playlist:us:${APPLE}` });
+        await syncPlaylists(false);
+
+        appleMusic.mockRejectedValue(new Error('down'));
+        await syncPlaylists(false);
+
+        const [entry] = JSON.parse(read('sync_log.json')).playlists;
+        expect(entry.error).toBeTruthy();
+        expect(entry.first_tracks).toBeUndefined();
+        appleMusic.mockRestore();
     });
 });
 
@@ -226,7 +359,7 @@ describe('syncPlaylists with a ListenBrainz playlist', () => {
         await syncPlaylists(false);
 
         const log = JSON.parse(read('sync_log.json')).playlists.find((item: { id: string }) => item.id === LB);
-        expect(log.error).toBe(`Something went wrong while syncing: ListenBrainz could not be read for playlist ${LB}: HTTP 503`);
+        expect(log.error).toBe(`ListenBrainz could not be read for playlist ${LB}: HTTP 503`);
         expect(vi.mocked(putPlexPlaylist).mock.calls.map(call => call[1])).toEqual(['p1']);
         expect(readState()[LB]).toEqual(last);
         expect(JSON.parse(read('missing_tracks_slskd.json')).map((track: { spotify_id: string }) => track.spotify_id)).toEqual([RECORDING, sp('gone')]);
