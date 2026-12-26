@@ -120,7 +120,7 @@ jobs:
       release_version: ${{ needs.stamp.outputs.version }}
 
   # Installs from before the rename pull ghcr.io/<owner>/spotify-to-plex. Its copy has one more file, which makes the app
-  # show the address to move to. 2.0.0 is the last version there: once all its tags hold it, remove this job and MovedNotice.
+  # show that the image has moved. 2.0.0 is the last version there: once all its tags hold it, remove this job and MovedNotice.
   old-name:
     needs: build
     # Keep the status function: without one, the release job skipped upstream of build skips this job too.
@@ -137,10 +137,10 @@ jobs:
           owner="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}"
           old="${owner}/spotify-to-plex"
           if [ "$GITHUB_REF_NAME" = main ]; then
-            new="${owner}/playlists-to-plex:latest"
+            tag=latest
             to=(--tag "${old}:latest")
           else
-            new="${owner}/playlists-to-plex:nightly"
+            tag=nightly
             # :testing is what :nightly was called before
             to=(--tag "${old}:nightly" --tag "${old}:testing")
           fi
@@ -148,10 +148,9 @@ jobs:
           # The default builder cannot push an image for two platforms
           docker buildx create --use
           docker buildx build --push --platform linux/amd64,linux/arm64 "${to[@]}" - <<EOF
-          FROM ${new}
-          COPY --chmod=644 <<ADDRESS /app/moved-to
-          ${new}
-          ADDRESS
+          FROM ${owner}/playlists-to-plex:${tag}
+          COPY --chmod=644 <<MARK /app/moved
+          MARK
           EOF
 
   notify:
