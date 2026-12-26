@@ -34,6 +34,8 @@ All times are based on your configured timezone (`TZ` environment variable) or U
 
 For example, if you set a playlist to sync every 7 days, the scheduler checks daily but only syncs that specific playlist once a week.
 
+A song that was missing does not wait for that day. The daily check also searches Plex for each playlist's missing songs. When one has arrived, that playlist syncs the same night.
+
 ---
 
 ## What Happens During Synchronization
@@ -80,6 +82,8 @@ The synchronization scheduler is automatically enabled when you start the contai
 
 Click **Sync now** at the top of any page to run the syncs above now, one after another, whatever each playlist's interval. Lidarr and SLSKD take part only when their automatic synchronization is on. The **Sync** page shows how each of them last went, and can run just one. Each playlist and album on automatic sync also shows how many of its songs the last sync found in Plex. After an update from a version without these counts, they appear with the next sync.
 
+To sync just one playlist or album, open its **…** menu on the **Playlists** page and click **Sync now**. An item without **Keep it in sync** does not have this choice.
+
 From a script, send a POST request to one of these API endpoints:
 
 | Endpoint | Description |
@@ -90,6 +94,7 @@ From a script, send a POST request to one of these API endpoints:
 | `/api/sync/lidarr` | Sync missing albums to Lidarr |
 | `/api/sync/slskd` | Search and download missing tracks via SLSKD |
 | `/api/sync/mqtt` | Publish categorized items to MQTT |
+| `/api/saved-items/sync?id=[ID]` | Sync one playlist or album. `[ID]` is its `id` in `/api/saved-items` |
 
 Example:
 ```

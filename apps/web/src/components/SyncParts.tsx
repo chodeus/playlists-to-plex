@@ -16,7 +16,7 @@ type RowProps = {
 function PartRow({ step, part, onStarted }: RowProps) {
     const { type } = step;
     const { ready, running } = part;
-    const { starting, onStart } = useStartSync(type, onStarted);
+    const { starting, onStart } = useStartSync(`/api/sync/${type}`, onStarted);
     const { detail, ...status } = partStatus(part, new Date());
 
     return (

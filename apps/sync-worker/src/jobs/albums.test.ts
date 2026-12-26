@@ -205,6 +205,20 @@ describe('syncAlbums intervals', () => {
         expect(readState().a1.synced_at).toBeGreaterThan(Date.now() - DAY);
     });
 
+    it("syncs just one album when asked to, and leaves the others and the last full run's result as they are", async () => {
+        const lastRun = { albums: { type: 'albums', status: 'success', start: 1, end: 2 } };
+        writeFileSync(join(dir, 'sync_type_log.json'), JSON.stringify(lastRun));
+        const a2 = stored(['a2old'], Date.now() - 2 * DAY);
+        saveState({ a1: stored(['a1old'], Date.now()), a2 });
+
+        await syncAlbums(true, { type: 'spotify-album', id: 'a1', title: 'a1', uri: 'spotify:album:a1', image: '', sync: true });
+
+        expect(loadSpotifyData.mock.calls.map(([uri]) => uri)).toEqual(['spotify:album:a1']);
+        expect(albumList()).toEqual(['a1', 'a2old']);
+        expect(readState().a2).toEqual(a2);
+        expect(JSON.parse(read('sync_type_log.json'))).toEqual(lastRun);
+    });
+
     it('syncs every album when forced, whatever its interval', async () => {
         enrol({ id: 'a1', interval: '7' });
         saveState({ a1: stored(['a1old'], Date.now() - DAY) });

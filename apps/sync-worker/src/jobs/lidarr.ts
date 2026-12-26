@@ -19,6 +19,7 @@ import { lookupLidarrAlbum } from "@spotify-to-plex/shared-utils/lidarr/lookupLi
 import { listedUnmapped, pruneUnmapped, readUnmappedAlbums, recordAwaitingLidarr, recordUnmapped, updateUnmappedAlbums } from "@spotify-to-plex/shared-utils/lidarr/unmappedAlbums";
 import { runExclusive } from "@spotify-to-plex/shared-utils/utils/syncLock";
 import { mergeAlbums } from "../utils/missingLists";
+import { addMissingAlbums } from "../utils/addMissingAlbums";
 import { sendToLidarr, type ResolvedAlbum } from "./sendToLidarr";
 
 // Outage waits per run, never reset: an album answered from the cache says nothing about MusicBrainz
@@ -86,6 +87,11 @@ async function runLidarr() {
 
             return;
         }
+
+        // Without them the run still sends the albums it has
+        await addMissingAlbums().catch((e: unknown) => {
+            console.error(`Could not list the albums of songs that came without one: ${describeHttpError(e)}`);
+        });
 
         // Read albums and tracks to sync from both files
         const albumsPath = join(getStorageDir(), 'missing_albums_lidarr.json');
