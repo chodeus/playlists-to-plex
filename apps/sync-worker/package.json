@@ -2,7 +2,7 @@
     "name": "@spotify-to-plex/sync-worker",
     "version": "1.0.0",
     "private": true,
-    "description": "Background sync worker for Spotify-to-Plex synchronization tasks",
+    "description": "Scheduled sync jobs",
     "main": "dist/index.js",
     "types": "dist/index.d.ts",
     "scripts": {

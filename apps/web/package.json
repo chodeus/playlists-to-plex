@@ -2,7 +2,7 @@
   "name": "@spotify-to-plex/web",
   "version": "1.0.0",
   "private": true,
-  "description": "Vibe Kanban Web Application - Main Next.js App",
+  "description": "Web app and API",
   "scripts": {
     "dev": "next dev --webpack",
     "build": "next build --webpack",

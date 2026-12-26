@@ -1,7 +1,7 @@
 {
     "name": "@spotify-to-plex/plex-helpers",
     "version": "1.0.0",
-    "description": "Shared Plex helper functions for Spotify to Plex sync",
+    "description": "Shared Plex helper functions",
     "scripts": {
         "build": "tsc",
         "dev": "tsc --watch",

@@ -67,13 +67,12 @@ All data is stored in `/app/config` - make sure to mount this as a volume for pe
 
 - `:latest` is the stable line.
 - `:nightly` has every merged change as soon as it lands, and can break.
-- `:testing`, which this page named before, is at the old image address only. It gets no updates after version 2.0.0. Move to one of the two above.
 
 ### Moving from the old name
 
-This app was called Spotify to Plex, and its image was `ghcr.io/chodeus/spotify-to-plex`. That address gets no updates after version 2.0.0. A container that still uses it shows a notice on every page.
+The old image, `ghcr.io/chodeus/spotify-to-plex`, and its `:testing` tag get no updates after version 2.0.0.
 
-To move, change the image address of your container to `ghcr.io/chodeus/playlists-to-plex`, with the tag `:latest` or `:nightly`. On Unraid, edit the container and change **Repository**. Keep the config folder and the redirect URI as they are: the old sign-in address still works.
+Change your container's image to `ghcr.io/chodeus/playlists-to-plex:latest` or `:nightly`. On Unraid, edit the container and change **Repository**. Keep the config folder and the redirect URI as they are.
 
 ### Optional Environment Variables
 
@@ -143,7 +142,7 @@ The Unraid template from CA does **not** include the Lidarr and SLSKD environmen
 ### Adding Environment Variables in Unraid
 
 1. Go to the Docker tab in Unraid
-2. Click on the `spotify-to-plex` container
+2. Click on the container
 3. Select **Edit**
 4. Click **+ Add another Path, Port, Variable, Label or Device**
 5. Configure as follows:

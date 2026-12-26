@@ -1,15 +1,17 @@
 {
-    "name": "@jjdenhertog/spotify-to-plex",
+    "name": "playlists-to-plex",
     "private": true,
     "workspaces": [
         "apps/*",
         "packages/*"
     ],
     "version": "1.0.111",
-    "description": "Sync Spotify with your Plex Library.",
+    "description": "Sync Spotify, ListenBrainz and Apple Music playlists to Plex.",
     "keywords": [
         "plex",
         "spotify",
+        "listenbrainz",
+        "apple-music",
         "sync",
         "tidal",
         "import",
@@ -31,7 +33,7 @@
         "test:node": "node --experimental-strip-types --test eslint_custom_plugins/rules.test.mjs apps/web/src/hooks/listSelection.test.mjs apps/web/src/helpers/navigation.test.mjs apps/web/src/helpers/itemSettings.test.mjs apps/web/src/helpers/importedParts.test.mjs",
         "dev:web": "npm run dev --workspace=@spotify-to-plex/web",
         "docker:dev": "pnpm install && npm run docker:build && docker compose down && docker compose up -d --build",
-        "docker:build": "docker build -t jjdenhertog/spotify-to-plex .",
+        "docker:build": "docker build -t playlists-to-plex .",
         "dev:sync:playlists": "npm run dev:sync:playlists --workspace=@spotify-to-plex/sync-worker",
         "dev:sync:albums": "npm run dev:sync:albums --workspace=@spotify-to-plex/sync-worker",
         "dev:sync:users": "npm run dev:sync:users --workspace=@spotify-to-plex/sync-worker",
