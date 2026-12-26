@@ -96,8 +96,8 @@ function preferStoreIds(albums: LidarrAlbumData[]) {
         spotifyNames.set(albumNames(album), spotifyNames.get(albumNames(album)) ?? album.spotify_album_id);
 
     const releaseNames = new Map(albums.filter(album => isMusicBrainzId(album.spotify_album_id)).map((album): [string, string] => [albumNames(album), album.spotify_album_id]));
-    const appleNames = new Set(albums.filter(album => isAppleMusicId(album.spotify_album_id)).map(albumNames));
     const underSpotifyId = new Set(albums.filter(album => spotifyNames.has(albumNames(album))).map(listingsKey));
+    const appleNames = new Set(albums.filter(album => isAppleMusicId(album.spotify_album_id) && !underSpotifyId.has(listingsKey(album))).map(albumNames));
     const releases = new Map(albums.flatMap((album): [string, string][] => {
         const release = releaseNames.get(albumNames(album));
 

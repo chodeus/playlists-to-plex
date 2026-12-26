@@ -31,13 +31,13 @@ describe('getSpotifyEdition', () => {
         vi.restoreAllMocks();
     });
 
-    it("gives the album's barcode without its leading zeros, and the names and track count to check a release by", async () => {
-        spotifyAnswers(() => json(album('00044006756325')));
+    it.each([['00044006756325', '44006756325'], ['000000123457', '123457']])("gives the album's barcode %s without its leading zeros, and the names and track count to check a release by", async (upc, barcode) => {
+        spotifyAnswers(() => json(album(upc)));
 
-        expect(await (await load())(ALBUM)).toEqual({ edition: { barcode: '44006756325', title: 'Anastacia', artists: ['Anastacia'], trackCount: 12 }, answered: true });
+        expect(await (await load())(ALBUM)).toEqual({ edition: { barcode, title: 'Anastacia', artists: ['Anastacia'], trackCount: 12 }, answered: true });
     });
 
-    it.each([['no barcode', undefined], ['an empty one', ''], ['a placeholder of zeros', '0000000000000'], ['one that is no number', 'n/a) OR (artist:x']])('answers that the album has none when Spotify gives %s', async (_case, upc) => {
+    it.each([['no barcode', undefined], ['an empty one', ''], ['a placeholder of zeros', '0000000000000'], ['too few digits', '123457'], ['one that is no number', 'n/a) OR (artist:x']])('answers that the album has none when Spotify gives %s', async (_case, upc) => {
         spotifyAnswers(() => json(album(upc)));
 
         expect(await (await load())(ALBUM)).toEqual({ answered: true });

@@ -68,7 +68,7 @@ export async function addToLidarr(lidarrAlbum: LidarrLookupResult, found: FoundR
     return { ...added, ok: added.result === 'added' || added.result === 'existing' };
 }
 
-/** Pin the store's release when known and pinning is on or no other release will do, then monitor the album and search. */
+/** Monitor the album and search. With pinning on, the store's release is pinned where Lidarr can; without a release no other will do for, nothing is searched. */
 export async function pinAndSearch(lidarrAlbum: LidarrLookupResult, found: FoundRelease, settings: LidarrAddSettings, apiKey: string, result: AddOrMonitorOutcome['result']): Promise<AddOrMonitorOutcome> {
     // Off by default: the download comes from slskd, Deezer or Tidal, not Spotify, and a pin to
     // the store's edition makes Lidarr refuse the same album in another edition

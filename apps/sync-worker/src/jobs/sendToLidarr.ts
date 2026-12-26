@@ -45,7 +45,7 @@ export async function sendToLidarr(resolved: ResolvedAlbum[], settings: LidarrAd
     return albums.map(({ albumLog }) => albumLog);
 }
 
-/** Pins and searches the added albums. Of an album's editions a run pins the first only: a second pin would make Lidarr refuse what the first search downloads. */
+/** Pins and searches the added albums. Of an album's editions a run searches the first only: a second pin would make Lidarr refuse what the first search downloads. */
 async function searchAdded(added: Map<ResolvedAlbum, AddOrMonitorOutcome['result']>, settings: LidarrAddSettings, apiKey: string) {
     let searched = 0;
     const editions = new Map<string, string>();
@@ -54,15 +54,16 @@ async function searchAdded(added: Map<ResolvedAlbum, AddOrMonitorOutcome['result
         updateSyncTypeProgress('lidarr', ++searched, added.size);
 
         const { lidarrAlbum: { foreignAlbumId }, release: { releaseId, releaseRequired } } = item;
-        const pinned = editions.get(foreignAlbumId);
-        if (releaseId && !releaseRequired && pinned && pinned !== releaseId) {
+        const searchedEdition = editions.get(foreignAlbumId);
+        if (releaseId && !releaseRequired && searchedEdition && searchedEdition !== releaseId) {
             await finish(item, { result, ok: true, message: OTHER_EDITION_MESSAGE });
             continue;
         }
 
         const outcome = await pinAndSearch(item.lidarrAlbum, item.release, settings, apiKey, result).catch(failed);
         await finish(item, outcome);
-        if (settings.pin_spotify_release && releaseId && outcome.ok)
+        // Not a different recording: past its pin Lidarr must refuse the album's other releases, which lists them
+        if (releaseId && !releaseRequired && outcome.ok)
             editions.set(foreignAlbumId, releaseId);
     }
 }

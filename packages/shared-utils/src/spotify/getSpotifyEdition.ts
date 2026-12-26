@@ -28,8 +28,9 @@ export async function getSpotifyEdition(albumId: string): Promise<{ edition?: Sp
     try {
         client ??= SpotifyApi.withClientCredentials(clientId, clientSecret);
         const album = await inTime(client.albums.get(albumId));
-        const barcode = album.external_ids?.upc?.trim().replace(/^0+/, '') ?? '';
-        if (!/^\d{7,14}$/.test(barcode))
+        const upc = album.external_ids?.upc?.trim() ?? '';
+        const barcode = upc.replace(/^0+/, '');
+        if (!/^\d{7,14}$/.test(upc) || !barcode)
             return { answered: true };
 
         return { edition: { barcode, title: album.name, artists: album.artists.map(artist => artist.name), trackCount: album.total_tracks }, answered: true };
