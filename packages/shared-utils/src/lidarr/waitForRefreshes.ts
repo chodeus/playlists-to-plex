@@ -34,7 +34,7 @@ async function getRefreshes(lidarrUrl: string, apiKey: string) {
     const baseUrl = lidarrUrl.endsWith('/') ? lidarrUrl.slice(0, -1) : lidarrUrl;
     const { data } = await axios.get<LidarrCommand[]>(`${baseUrl}/api/v1/command`, { headers: { 'X-Api-Key': apiKey }, timeout: LIDARR_TIMEOUT_MS });
 
-    // One naming no artist (the scheduled one) or many ("Update All") is not an add's, and can take hours
+    // One naming no artist (the scheduled one) or many ("Update All") goes artist by artist, for hours: it says nothing about one album
     return data
         .filter(({ name, body }) => name === 'RefreshAlbum' || (name === 'RefreshArtist' && body?.artistIds?.length === 1))
         .filter(({ status }) => status === 'queued' || status === 'started');

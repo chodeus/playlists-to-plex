@@ -20,7 +20,7 @@ export function unmappedState(album: UnmappedAlbum, now: number): UnmappedState 
             if (now - waiting_since <= STUCK_AFTER_MS)
                 return { group: 'waiting', label: 'Loading in Lidarr', color: 'warning' };
 
-            return { group: 'fix', label: 'Not loading in Lidarr', color: 'error', hint: 'Refresh the album in Lidarr, and look in its log for the reason.' };
+            return { group: 'fix', label: 'Not loaded in Lidarr', color: 'error', hint: 'Refresh the album in Lidarr, and look in its log for the reason.' };
         case 'release_status':
             return { group: 'fix', label: 'No release status', color: 'error', hint: releases.length > 1 ? `Set the status on ${releases.length === 2 ? 'both' : `all ${releases.length}`} releases.` : 'Set the status on the release.' };
         case 'shared_album':

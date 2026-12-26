@@ -36,7 +36,7 @@ test('one that Lidarr does not see yet waits for a day, then needs a fix', () =>
 test('one that Lidarr is still loading waits for a day, then needs a fix', () => {
     const loading = (hours: number) => state({ stage: 'loading', found_in_musicbrainz: NOW - 72 * HOUR, waiting_since: NOW - hours * HOUR });
     expect(loading(24)).toEqual({ group: 'waiting', label: 'Loading in Lidarr', color: 'warning' });
-    expect(loading(25)).toMatchObject({ group: 'fix', label: 'Not loading in Lidarr' });
+    expect(loading(25)).toMatchObject({ group: 'fix', label: 'Not loaded in Lidarr' });
 });
 
 test('the hints name how many releases to set, and the release that Lidarr holds', () => {

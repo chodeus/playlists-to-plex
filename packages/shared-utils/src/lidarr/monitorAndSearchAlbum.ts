@@ -17,12 +17,7 @@ type LidarrRelease = NonNullable<LidarrAlbum['releases']>[number];
 
 const NOT_LOADED: Refusal = { message: NOT_LOADED_MESSAGE, notLoaded: true };
 
-/**
- * Monitor an existing album in Lidarr and trigger a search to download it.
- * With a release, an album that has no files yet is pinned to it first, or freed from an earlier pin to it.
- * Lidarr holds one release per album, so an album pinned to another recording, or a required release that cannot be
- * pinned, is reported as a failure and not searched. So is one to pin while Lidarr loads or refreshes it.
- */
+/** Monitors an album Lidarr has and searches it, set to the wanted release first; where that cannot be done safely, it is refused and not searched. */
 export async function monitorAndSearchAlbum(
     foreignAlbumId: string,
     lidarrUrl: string,
