@@ -67,13 +67,13 @@ All data is stored in `/app/config` - make sure to mount this as a volume for pe
 
 - `:latest` is the stable line.
 - `:nightly` has every merged change as soon as it lands, and can break.
-- `:testing`, which this page named before, is at the old image address only. It follows `:nightly` until the first numbered release and gets no updates after that. Move to one of the two above.
+- `:testing`, which this page named before, is at the old image address only. It gets no updates after version 2.0.0. Move to one of the two above.
 
 ### Moving from the old name
 
-This app was called Spotify to Plex, and its image was `ghcr.io/chodeus/spotify-to-plex`. That address still gets every new `:latest` and `:nightly`, so you can stay on it for now.
+This app was called Spotify to Plex, and its image was `ghcr.io/chodeus/spotify-to-plex`. That address gets no updates after version 2.0.0. A container that still uses it shows a notice on every page.
 
-To move, change the image address of your container to `ghcr.io/chodeus/playlists-to-plex`, with the tag `:latest` or `:nightly`. Keep the config folder and the redirect URI as they are: the old sign-in address still works.
+To move, change the image address of your container to `ghcr.io/chodeus/playlists-to-plex`, with the tag `:latest` or `:nightly`. On Unraid, edit the container and change **Repository**. Keep the config folder and the redirect URI as they are: the old sign-in address still works.
 
 ### Optional Environment Variables
 
