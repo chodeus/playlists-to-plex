@@ -15,7 +15,7 @@
   <img src="docs/assets/images/app_overview.jpg" alt="Playlists to Plex overview">
 </p>
 
-This app was called Spotify to Plex. The old image address, `ghcr.io/chodeus/spotify-to-plex`, still gets every new `:latest` and `:nightly`, and the old sign-in address still works. [How to move](https://chodeus.github.io/playlists-to-plex/installation#moving-from-the-old-name).
+This app was called Spotify to Plex. The old image address, `ghcr.io/chodeus/spotify-to-plex`, gets no updates after version 2.0.0, so change it in your container. The old sign-in address still works. [How to move](https://chodeus.github.io/playlists-to-plex/installation#moving-from-the-old-name).
 
 ## Features
 
@@ -51,7 +51,7 @@ Open `http://[your-ip]:9030`. Compose, Unraid and the other settings are in the 
 |---|---|
 | `:latest` | The stable line. |
 | `:nightly` | Every merged change as soon as it lands. It can break. |
-| `:testing` | The old name of `:nightly`, at the old image address only. It stops at the first numbered release: move to one of the two above. |
+| `:testing` | The old name of `:nightly`, at the old image address only. It gets no updates after version 2.0.0: move to one of the two above. |
 
 ## Known limits
 

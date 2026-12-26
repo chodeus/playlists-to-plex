@@ -119,7 +119,8 @@ jobs:
       # Set only on the push to main that a release was cut from: docker-build then adds the X.Y.Z and X.Y tags.
       release_version: ${{ needs.stamp.outputs.version }}
 
-  # Installs from before the rename pull ghcr.io/<owner>/spotify-to-plex, so it gets each new :latest and :nightly.
+  # Installs from before the rename pull ghcr.io/<owner>/spotify-to-plex. Its copy has one more file, which makes the app
+  # show the address to move to. 2.0.0 is the last version there: remove this job once :latest and :nightly hold it.
   old-name:
     needs: build
     # Keep the status function: without one, the release job skipped upstream of build skips this job too.
@@ -136,16 +137,22 @@ jobs:
           owner="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}"
           old="${owner}/spotify-to-plex"
           if [ "$GITHUB_REF_NAME" = main ]; then
-            tag=latest
+            new="${owner}/playlists-to-plex:latest"
             to=(--tag "${old}:latest")
           else
-            tag=nightly
-            # Temporary: :testing follows :nightly for installs that predate the two tags.
-            # Remove once the first release's notes have told them to move.
+            new="${owner}/playlists-to-plex:nightly"
+            # :testing is what :nightly was called before
             to=(--tag "${old}:nightly" --tag "${old}:testing")
           fi
           docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$GHCR_TOKEN"
-          docker buildx imagetools create "${to[@]}" "${owner}/playlists-to-plex:${tag}"
+          # The default builder cannot push an image for two platforms
+          docker buildx create --use
+          docker buildx build --push --platform linux/amd64,linux/arm64 "${to[@]}" - <<EOF
+          FROM ${new}
+          COPY --chmod=644 <<ADDRESS /app/moved-to
+          ${new}
+          ADDRESS
+          EOF
 
   notify:
     if: always() && github.event_name != 'pull_request'
