@@ -17,7 +17,7 @@ type LidarrRelease = NonNullable<LidarrAlbum['releases']>[number];
 
 const NOT_LOADED: Refusal = { message: NOT_LOADED_MESSAGE, notLoaded: true };
 
-/** Monitors an album Lidarr has and searches it, set to the wanted release first; where that cannot be done safely, it is refused and not searched. */
+/** Handles monitoring, release selection, and searches for an existing Lidarr album. */
 export async function monitorAndSearchAlbum(
     foreignAlbumId: string,
     lidarrUrl: string,
