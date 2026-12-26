@@ -1,4 +1,4 @@
-import { guideUrl } from "@/helpers/guideUrl";
+import { MOVING_URL } from "@/helpers/guideUrl";
 import { type Polled, usePolled } from "@/hooks/usePolled";
 import type { GetMovedToResponse } from "@/pages/api/moved-to";
 import { Box } from "@mui/material";
@@ -17,7 +17,7 @@ export default function MovedNotice() {
 
     return (
         <Box sx={{ mb: 3 }}>
-            <Message severity="warning" title="This app has a new image address" action={{ label: 'How to move', href: guideUrl('installation#moving-from-the-old-name') }}>
+            <Message severity="warning" title="This app has a new image address" action={{ label: 'How to move', href: MOVING_URL }}>
                 Change your container’s image to <Box component="code" sx={{ color: 'text.primary' }}>{data.image}</Box>. The address it uses now gets no updates after version 2.0.0. Leave the rest of the container as it is, and your settings stay.
             </Message>
         </Box>

@@ -120,7 +120,7 @@ jobs:
       release_version: ${{ needs.stamp.outputs.version }}
 
   # Installs from before the rename pull ghcr.io/<owner>/spotify-to-plex. Its copy has one more file, which makes the app
-  # show the address to move to. 2.0.0 is the last version there: remove this job once :latest and :nightly hold it.
+  # show the address to move to. 2.0.0 is the last version there: once all its tags hold it, remove this job and MovedNotice.
   old-name:
     needs: build
     # Keep the status function: without one, the release job skipped upstream of build skips this job too.
