@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_MATCH_FILTERS, DEFAULT_SEARCH_APPROACHES, DEFAULT_TEXT_PROCESSING } from '@spotify-to-plex/music-search/config/default-config';
 import type { SavedItem } from '@spotify-to-plex/shared-types/spotify/SavedItem';
+import { isSyncRunning } from '@spotify-to-plex/shared-utils/utils/syncLock';
 
 type PlexSong = { key: string; title: string; artist: string; album: string };
 const { plex, loadSpotifyData, putPlexPlaylist } = vi.hoisted(() => ({ plex: { songs: [] as PlexSong[], down: false, asked: [] as string[], onSearch: () => { /* set by a test */ } }, loadSpotifyData: vi.fn(), putPlexPlaylist: vi.fn() }));
@@ -29,9 +30,14 @@ vi.mock('@spotify-to-plex/http-client/AxiosRequest', () => ({ AxiosRequest: { ge
 vi.mock('@spotify-to-plex/plex-helpers/utils/ensurePlexConnection', () => ({ ensurePlexConnection: vi.fn() }));
 vi.mock('../utils/loadSpotifyData', () => ({ loadSpotifyData }));
 vi.mock('../utils/putPlexTracks', () => ({ putPlexPlaylist }));
+// The web app has no test runner, so its real /api/lidarr/imported handler runs here, on the real check
+vi.mock('cronjob/arrivals', async () => import('./arrivals'));
+vi.mock('@/helpers/errors/generateError', async () => import('../../../web/src/helpers/errors/generateError'));
 vi.mock('../utils/findMissingTidalTracks', () => ({ findMissingTidalTracks: async () => [] }));
 
 const { syncPlaylists } = await import('./playlists');
+const { QUIET_MS } = await import('./arrivals');
+const { default: lidarrImported } = await import('../../../web/pages/api/lidarr/imported');
 
 const YESTERDAY = Date.now() - 24 * 60 * 60 * 1000;
 // A Spotify id is 22 characters: a shorter one gets no Spotify link
@@ -181,6 +187,99 @@ describe('the search for songs that arrived', () => {
 
         expect(loaded()).toEqual(['spotify:playlist:rock']);
         expect(stillMissing().rock).toEqual([]);
+    });
+});
+
+describe('a message from Lidarr', () => {
+    const LAST_RUN = { playlists: { type: 'playlists', status: 'error', start: YESTERDAY, end: YESTERDAY + 1, error: 'Spotify was down' } };
+    const post = async (body: unknown) => {
+        const answer = { status: 200, body: undefined as unknown };
+        const res = {
+            status(code: number) { answer.status = code;
+
+                return res },
+            json(data: unknown) { answer.body = data;
+
+                return res },
+            setHeader() { return res },
+            end() { return res }
+        };
+        await lidarrImported({ method: 'POST', url: '/api/lidarr/imported', headers: {}, query: {}, body } as never, res as never);
+
+        return answer;
+    };
+    // As Lidarr writes it, without the fields that nothing here reads
+    const imported = (artist: string, ...titles: string[]) => ({
+        eventType: 'Download', instanceName: 'Lidarr', applicationUrl: '', isUpgrade: false, artist: { id: 1, name: artist, path: '/music', mbId: 'x' },
+        album: { id: 2, title: 'Album' }, tracks: titles.map((title, id) => ({ id, title, trackNumber: '1' })), trackFiles: []
+    });
+    const settled = () => vi.waitFor(() => { expect([plex.asked.length > 0, isSyncRunning('playlists')]).toEqual([true, false]) });
+
+    beforeEach(() => {
+        write('sync_type_log.json', LAST_RUN);
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    });
+    afterEach(() => { vi.useRealTimers() });
+
+    it('syncs the playlist that misses an imported song, two minutes after the last import', async () => {
+        plex.songs = [inPlex('Anthem')];
+        await expect(post(imported('Someone', 'Elsewhere'))).resolves.toEqual({ status: 200, body: { ok: true } });
+        await vi.advanceTimersByTimeAsync(QUIET_MS - 1);
+        await post(imported('Someone', 'Anthem (Radio Edit)'));
+        expect(vi.getTimerCount()).toBe(1);
+        await vi.advanceTimersByTimeAsync(QUIET_MS - 1);
+        expect(plex.asked).toEqual([]);
+
+        await vi.advanceTimersByTimeAsync(1);
+        await settled();
+
+        expect(loaded()).toEqual(['spotify:playlist:rock']);
+        expect(stillMissing()).toEqual({ rock: [], dance: [sp('Midnight')] });
+        // Neither the songs that it cannot be nor the last full run's result
+        expect(plex.asked.filter(query => query.includes('midnight'))).toEqual([]);
+        expect(read('sync_type_log.json')).toEqual(LAST_RUN);
+    });
+
+    it("looks for every missing song by the imported album's artist, whatever its title there", async () => {
+        plex.songs = [inPlex('Midnight')];
+        await post(imported('BAND', 'Another name'));
+        await vi.advanceTimersByTimeAsync(QUIET_MS);
+        await settled();
+
+        expect(loaded()).toEqual(['spotify:playlist:dance']);
+    });
+
+    it('looks for the songs of an import once, not again after the next one', async () => {
+        for (const title of ['Anthem', 'Midnight']) {
+            plex.asked = [];
+            await post(imported('Someone', title));
+            await vi.advanceTimersByTimeAsync(QUIET_MS);
+            await settled();
+        }
+
+        expect(plex.asked.filter(query => query.includes('anthem'))).toEqual([]);
+        expect(plex.asked.filter(query => query.includes('midnight'))).not.toEqual([]);
+    });
+
+    it('leaves a playlist whose interval has passed to the nightly run', async () => {
+        const due = { synced_at: YESTERDAY - 30 * 24 * 60 * 60 * 1000 };
+        write('playlists_sync_state.json', { rock: { ...due, missing: missing('Anthem') }, dance: { ...due, missing: missing('Midnight') } });
+        await post(imported('Band', 'Anthem'));
+        await vi.advanceTimersByTimeAsync(QUIET_MS);
+        await settled();
+
+        expect(loaded()).toEqual([]);
+    });
+
+    it.each([
+        ['its test', { eventType: 'Test', artist: { name: 'Band' }, tracks: [] }],
+        ['a grab', { ...imported('Band', 'Anthem'), eventType: 'Grab' }],
+        ['an import with no artist', { eventType: 'Download' }],
+        ['nothing', undefined]
+    ])('only answers %s', async (_case, body) => {
+        await expect(post(body)).resolves.toEqual({ status: 200, body: { ok: true } });
+
+        expect(vi.getTimerCount()).toBe(0);
     });
 });
 
