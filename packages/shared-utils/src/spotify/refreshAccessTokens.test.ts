@@ -1,11 +1,15 @@
-import axios from 'axios';
+import axios, { AxiosError, type AxiosResponse } from 'axios';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import type { SpotifyCredentials } from '@spotify-to-plex/shared-types/spotify/SpotifyCredentials';
 
-vi.mock('axios', () => ({ default: { post: vi.fn() } }));
+vi.mock('axios', async importOriginal => {
+    const real = await importOriginal<typeof import('axios')>();
+
+    return { ...real, default: { post: vi.fn(), isAxiosError: real.isAxiosError } };
+});
 vi.mock('../security/encrypt', () => ({ encrypt: (text: string) => `enc:${text}` }));
 vi.mock('../security/decrypt', () => ({ decrypt: (text: string) => text.replace(/^enc:/, '') }));
 
@@ -184,6 +188,59 @@ describe('refreshAccessTokens', () => {
         release?.();
 
         expect(console.warn).toHaveBeenCalledWith(expect.stringContaining('still running after 90 s'));
+    });
+
+    const refusal = (status: number, error: string) => new AxiosError(`Request failed with status code ${status}`, 'ERR_BAD_REQUEST', undefined, undefined, { status, data: { error } } as AxiosResponse);
+
+    it('marks the account whose sign-in Spotify ended, and no other, until a refresh works again', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => { /* expected */ });
+        writeFileSync(path(), JSON.stringify([credential('ended', 0), credential('unlucky', 0), credential('works', 0)]));
+        postMock.mockRejectedValueOnce(refusal(400, 'invalid_grant')).mockRejectedValueOnce(refusal(503, 'server_error'));
+        postMock.mockResolvedValue({ data: { access_token: 'new', expires_in: 3600, token_type: 'Bearer' } });
+
+        await refreshAccessTokens();
+        expect(stored().map(({ user }) => user.sign_in_ended)).toEqual([true, undefined, undefined]);
+        expect(stored()[0]?.access_token.refresh_token).toBe('enc:refresh');
+
+        await refreshAccessTokens();
+        expect(stored().map(({ user }) => user.sign_in_ended)).toEqual([undefined, undefined, undefined]);
+    });
+
+    it('marks the only account', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => { /* expected */ });
+        writeFileSync(path(), JSON.stringify([credential('ended', 0)]));
+        postMock.mockRejectedValue(refusal(400, 'invalid_grant'));
+
+        await refreshAccessTokens();
+        expect(stored()[0]?.user.sign_in_ended).toBe(true);
+    });
+
+    it.each([
+        ['is down', refusal(503, 'server_error')],
+        ['refuses the keys of the app', refusal(400, 'invalid_client')],
+        ['cannot be reached', new AxiosError('getaddrinfo ENOTFOUND accounts.spotify.com', 'ENOTFOUND')]
+    ])('does not say that the sign-in ended when Spotify %s', async (_case, error) => {
+        vi.spyOn(console, 'error').mockImplementation(() => { /* expected */ });
+        writeFileSync(path(), JSON.stringify([credential('expired', 0)]));
+        postMock.mockRejectedValue(error);
+
+        await refreshAccessTokens();
+        expect(postMock).toHaveBeenCalledTimes(1);
+        expect(stored()).toEqual([credential('expired', 0)]);
+    });
+
+    it('does not mark an account that was connected again during the refresh', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => { /* expected */ });
+        writeFileSync(path(), JSON.stringify([credential('ended', 0)]));
+        postMock.mockImplementation(async () => {
+            const during = stored();
+            during[0]!.access_token.refresh_token = 'enc:signin-refresh';
+            writeFileSync(path(), JSON.stringify(during));
+            throw refusal(400, 'invalid_grant');
+        });
+
+        await refreshAccessTokens();
+        expect(stored()[0]?.user.sign_in_ended).toBeUndefined();
     });
 
     // Every playlist load waits on the refresh, so it must give up

@@ -32,6 +32,14 @@ When you have a connected user you can:
 
 ---
 
+## When a Sign-In Ends
+
+Spotify ends a sign-in 180 days after you connected the account. **Sources** shows the date, and a **Connect again** button in the last 30 days. After that, liked songs, private playlists and **Recently played** stop until you connect again. Your settings for the account stay.
+
+For an account that you connected before the app kept the day, connect again, or enter the day under **Connected on** in the account's sync settings. Without it, **Sources** still says when Spotify has ended the sign-in.
+
+---
+
 ## Multiple Users
 
 You can add multiple Spotify users to sync playlists from different accounts.

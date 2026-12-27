@@ -58,6 +58,11 @@ function lockWaitMs() {
     }
 }
 
+/** Spotify's answer when only connecting again helps. An outage or a wrong app key has another one. */
+function isSignInOver(error: unknown) {
+    return axios.isAxiosError<{ error?: string }>(error) && error.response?.data?.error === 'invalid_grant'
+}
+
 async function refreshTokens() {
     const credentialsPath = join(getStorageDir(), 'spotify.json')
     if (!existsSync(credentialsPath))
@@ -76,6 +81,7 @@ async function refreshTokens() {
     const now = Date.now()
 
     const newUsers: SpotifyCredentials[] = []
+    const ended: string[] = []
 
     for (let i = 0; i < users.length; i++) {
         const user = users[i];
@@ -119,28 +125,37 @@ async function refreshTokens() {
                 })
             } catch (e) {
                 console.error(`⚠️  Failed to refresh token for user ${user?.user?.id}:`, e instanceof Error ? e.message : e)
+                if (user?.user && !user.user.sign_in_ended && isSignInOver(e))
+                    ended.push(user.user.id)
             }
         }
     }
 
-    if (newUsers.length == 0)
+    saveRefresh(credentialsPath, users, newUsers, ended)
+}
+
+/** Writes the new tokens, and which sign-ins are over, into the file as it is now: the web app may have changed it while the refresh waited on Spotify. */
+function saveRefresh(credentialsPath: string, users: SpotifyCredentials[], newUsers: SpotifyCredentials[], ended: string[]) {
+    if (newUsers.length == 0 && ended.length === 0)
         return;
 
-    // The refresh waited on Spotify, and the web app may have added, removed or relabelled
-    // a user since the read above: write the new tokens into the file as it is now
     const current: SpotifyCredentials[] = JSON.parse(readFileSync(credentialsPath, 'utf8'))
 
     for (const credential of current) {
         const refreshed = newUsers.find(newUser => newUser.user.id === credential?.user?.id)
         const read = users.find(user => user?.user?.id === credential?.user?.id)
         // Tokens written since the read come from a fresh sign-in, which outranks this refresh
-        if (!refreshed || JSON.stringify(credential.access_token) !== JSON.stringify(read?.access_token))
+        if (JSON.stringify(credential?.access_token) !== JSON.stringify(read?.access_token))
             continue;
 
-        credential.access_token = refreshed.access_token
-        credential.expires_at = refreshed.expires_at
+        if (refreshed) {
+            credential.access_token = refreshed.access_token
+            credential.expires_at = refreshed.expires_at
+            delete credential.user.sign_in_ended
+        } else if (ended.includes(credential?.user?.id)) {
+            credential.user.sign_in_ended = true
+        }
     }
 
     writeJsonFileAtomic(credentialsPath, current)
-
 }
