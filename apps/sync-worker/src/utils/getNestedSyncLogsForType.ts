@@ -1,11 +1,10 @@
 import { SyncCounts, SyncLog, SyncType } from "@spotify-to-plex/shared-types/common/sync";
+import { changeNestedSyncLogs } from "./changeNestedSyncLogs";
 import { getNestedSyncLogs } from "./getNestedSyncLogs";
-import { saveNestedSyncLogs } from "./saveNestedSyncLogs";
 
 export function getNestedSyncLogsForType(syncType: SyncType) {
     const logs = getNestedSyncLogs()[syncType];
-    // Read again for each save: another job may have written its own entries since
-    const save = () => saveNestedSyncLogs({ ...getNestedSyncLogs(), [syncType]: logs });
+    const save = () => { changeNestedSyncLogs(syncType, () => logs) };
 
     const putLog = (id: string, title: string): SyncLog => {
         let itemLog = logs.find(log => log.id === id);

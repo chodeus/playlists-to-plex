@@ -2,28 +2,36 @@ import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, 
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { isSyncRunning, runExclusive, waitForLock } from './syncLock';
+import { changeAlone, isSyncRunning, runExclusive, waitForLock } from './syncLock';
 
 // beforeClear: what another run does just before this one clears the lock at that path (fires once).
+// beforeRead: the same, just before this one reads who holds it
 // touchFails: every heartbeat touch throws
 const fsHooks = vi.hoisted(() => ({
     beforeClear: undefined as { path: string; act: () => void } | undefined,
+    beforeRead: undefined as { path: string; act: () => void } | undefined,
     touchFails: false
 }));
 
 vi.mock('node:fs', async importOriginal => {
     const actual = await importOriginal<typeof import('node:fs')>();
-    const clearing = (path: unknown) => {
-        const pending = fsHooks.beforeClear;
+    const fire = (hook: 'beforeClear' | 'beforeRead', path: unknown) => {
+        const pending = fsHooks[hook];
         if (pending?.path !== path)
             return;
 
-        fsHooks.beforeClear = undefined;
+        fsHooks[hook] = undefined;
         pending.act();
     };
+    const clearing = (path: unknown) => { fire('beforeClear', path) };
 
     return {
         ...actual,
+        readFileSync: (...args: Parameters<typeof actual.readFileSync>) => {
+            fire('beforeRead', args[0]);
+
+            return actual.readFileSync(...args);
+        },
         renameSync: (...args: Parameters<typeof actual.renameSync>) => {
             clearing(args[0]);
             actual.renameSync(...args);
@@ -64,6 +72,7 @@ beforeEach(() => {
 
 afterEach(() => {
     fsHooks.beforeClear = undefined;
+    fsHooks.beforeRead = undefined;
     fsHooks.touchFails = false;
     vi.useRealTimers();
     vi.unstubAllEnvs();
@@ -281,5 +290,59 @@ describe('waitForLock', () => {
 
         first.finish();
         await running;
+    });
+});
+
+it('takes a lock released since the failed create, and never clears the one of a run that is quicker still', async () => {
+    const release = await waitForLock('log', 0);
+    const path = lockFile('log');
+    const quicker = vi.fn(() => { writeFileSync(path, JSON.stringify({ pid: process.pid, token: 'quicker' })) });
+    fsHooks.beforeRead = {
+        path,
+        act: () => {
+            release?.();
+            fsHooks.beforeClear = { path, act: quicker };
+        }
+    };
+
+    const second = await waitForLock('log', 0);
+    expect(quicker).not.toHaveBeenCalled();
+    expect(second).toBeDefined();
+
+    fsHooks.beforeClear = undefined;
+    second?.();
+    expect(isSyncRunning('log')).toBe(false);
+});
+
+describe('changeAlone', () => {
+    it('holds the lock during the change, and frees it also when the change fails', () => {
+        let held = false;
+        changeAlone('log', () => { held = isSyncRunning('log') });
+        expect(held).toBe(true);
+        expect(isSyncRunning('log')).toBe(false);
+
+        expect(() => { changeAlone('log', () => { throw new Error('disk full') }) }).toThrow('disk full');
+        expect(isSyncRunning('log')).toBe(false);
+    });
+
+    it('goes on without a lock that stays held, and leaves it to its holder', async () => {
+        const release = await waitForLock('log', 0);
+        const change = vi.fn();
+        const start = performance.now();
+        changeAlone('log', change);
+        expect(change).toHaveBeenCalledOnce();
+        expect(performance.now() - start).toBeGreaterThan(400);
+        expect(isSyncRunning('log')).toBe(true);
+        release?.();
+    });
+
+    it('makes the change at once when the lock cannot be made', () => {
+        // A file where the directory of the locks goes
+        writeFileSync(join(temp, 'spotify-to-plex-locks'), '');
+        const change = vi.fn();
+        const start = performance.now();
+        changeAlone('log', change);
+        expect(change).toHaveBeenCalledOnce();
+        expect(performance.now() - start).toBeLessThan(200);
     });
 });

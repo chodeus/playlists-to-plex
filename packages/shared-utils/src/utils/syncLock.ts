@@ -79,20 +79,15 @@ function ageMs(path: string) {
     }
 }
 
-function isHeld(path: string, holder: Holder | undefined) {
-    return !!holder && isAlive(holder.pid) && ageMs(path) < STALE_MS;
-}
-
-function isFresh(path: string) {
-    // Gone since the failed create reads as infinitely old: nothing left to clear
-    return ageMs(path) < MID_WRITE_MS;
+function isHeld(holder: Holder | undefined, age: number) {
+    return !!holder && isAlive(holder.pid) && age < STALE_MS;
 }
 
 /** Whether a run of this sync holds its lock now. A lock left by a process that has since died does not count. */
 export function isSyncRunning(name: string) {
     const path = lockPath(name);
 
-    return isHeld(path, readHolder(path));
+    return isHeld(readHolder(path), ageMs(path));
 }
 
 // Moved aside before it is deleted: a lock another run took after this one judged it stale goes back
@@ -124,7 +119,7 @@ function acquire(name: string): (() => void) | undefined {
     const path = lockPath(name);
     const token = randomUUID();
 
-    // Twice at most: the second try follows clearing a lock its dead holder left behind
+    // Twice at most: the second try follows a lock that was just released, or cleared because its holder died
     for (let attempt = 0; attempt < 2; attempt++) {
         try {
             // wx fails when the file exists, so of two runs starting together only one creates it
@@ -150,7 +145,12 @@ function acquire(name: string): (() => void) | undefined {
                 throw error;
 
             const holder = readHolder(path);
-            if (holder ? isHeld(path, holder) : isFresh(path))
+            const age = ageMs(path);
+            // Released since the failed create. Clearing now could move aside a lock that was taken since
+            if (age === Number.POSITIVE_INFINITY)
+                continue;
+
+            if (holder ? isHeld(holder, age) : age < MID_WRITE_MS)
                 return undefined;
 
             clearStale(path, holder);
@@ -194,5 +194,29 @@ export async function waitForLock(name: string, waitMs: number) {
             return release;
 
         await new Promise(resolve => { setTimeout(resolve, WAIT_POLL_MS) });
+    }
+}
+
+const CHANGE_TRIES = 100;
+const CHANGE_PAUSE_MS = 5;
+const pause = new Int32Array(new SharedArrayBuffer(4));
+
+/** Runs a change of a file that several processes read and write back whole, one at a time. After half a second it goes on without the lock: a sync must not stop for its log. */
+export function changeAlone(name: string, change: () => void) {
+    let release: (() => void) | undefined;
+
+    try {
+        release = acquire(name);
+
+        for (let tries = 1; !release && tries < CHANGE_TRIES; tries++) {
+            Atomics.wait(pause, 0, 0, CHANGE_PAUSE_MS);
+            release = acquire(name);
+        }
+    } catch { /* the lock cannot be made, on a full disk say */ }
+
+    try {
+        change();
+    } finally {
+        release?.();
     }
 }
