@@ -36,6 +36,7 @@ vi.mock('@/helpers/errors/generateError', async () => import('../../../web/src/h
 vi.mock('../utils/findMissingTidalTracks', () => ({ findMissingTidalTracks: async () => [] }));
 
 const { syncPlaylists } = await import('./playlists');
+const { syncAlbums } = await import('./albums');
 const { MAX_WAIT_MS, QUIET_MS } = await import('./arrivals');
 const { default: lidarrImported } = await import('../../../web/pages/api/lidarr/imported');
 
@@ -173,6 +174,19 @@ describe('the search for songs that arrived', () => {
         await syncPlaylists(false);
 
         expect(putPlexPlaylist).not.toHaveBeenCalled();
+    });
+
+    it('goes by an interval that was changed while the playlist before it synced', async () => {
+        plex.songs = [inPlex('Anthem')];
+        loadSpotifyData.mockImplementationOnce(async (uri: string) => {
+            write('spotify_saved_items.json', [playlist('rock'), { ...playlist('dance'), sync_interval: '0' }]);
+
+            return { title: uri, image: '', tracks: [] };
+        });
+
+        await syncPlaylists(false);
+
+        expect(loaded()).toEqual(['spotify:playlist:rock', 'spotify:playlist:dance']);
     });
 
     it('finds a song that Plex has under its second artist', async () => {
@@ -357,6 +371,17 @@ describe('a sync of one playlist', () => {
         answer();
         await Promise.all([byHand, nightly]);
         expect(loaded()).toEqual(['spotify:playlist:dance', 'spotify:playlist:rock']);
+    });
+
+    it('leaves that result as it is when the last playlist or album was removed before it started', async () => {
+        const last = { ...LAST_RUN, albums: { ...LAST_RUN.playlists, type: 'albums' } };
+        write('sync_type_log.json', last);
+        write('spotify_saved_items.json', []);
+
+        await syncPlaylists(true, playlist('dance'));
+        await syncAlbums(true, { ...playlist('dance'), type: 'spotify-album' });
+
+        expect(read('sync_type_log.json')).toEqual(last);
     });
 
     it('says on the playlist why it could not start', async () => {

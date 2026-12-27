@@ -47,7 +47,7 @@ async function runAlbums(force: boolean, only?: SavedItem) {
         const { toSyncAlbums } = getSavedAlbums()
         // One that is not due keeps its last entry: an error stands until it syncs
         clearSyncTypeLogs('albums', toSyncAlbums.map(({ id }) => id));
-        if (hasNothingEnrolled(toSyncAlbums, 'albums', 'albums')) {
+        if (hasNothingEnrolled(toSyncAlbums, 'albums', thisRun.complete)) {
             // Nothing enrolled means nothing missing. Clear this job's own
             // outputs, or a deleted album sits in the Lidarr queue forever -
             // the Lidarr and SLSKD jobs merge these files with the playlist ones every run.

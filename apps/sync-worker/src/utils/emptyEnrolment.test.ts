@@ -6,6 +6,7 @@ import { getSavedAlbums } from './getSavedAlbums';
 import { getSavedPlaylists } from './getSavedPlaylists';
 import { hasNothingEnrolled } from './hasNothingEnrolled';
 import { startSyncType } from './startSyncType';
+import { syncRun } from './syncRun';
 
 let dir: string;
 
@@ -76,14 +77,14 @@ describe('hasNothingEnrolled', () => {
         startSyncType('albums');
         expect(syncStatus('albums')).toBe('running');
 
-        expect(hasNothingEnrolled([], 'albums', 'albums')).toBe(true);
+        expect(hasNothingEnrolled([], 'albums', syncRun('albums').complete)).toBe(true);
         expect(syncStatus('albums')).toBe('success');
     });
 
     it('reports false and leaves the sync running when there is work', () => {
         startSyncType('playlists');
 
-        expect(hasNothingEnrolled(['something'], 'playlists', 'playlists')).toBe(false);
+        expect(hasNothingEnrolled(['something'], 'playlists', syncRun('playlists').complete)).toBe(false);
         expect(syncStatus('playlists')).toBe('running');
     });
 });

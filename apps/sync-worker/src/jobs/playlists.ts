@@ -90,7 +90,7 @@ async function runPlaylists(due: DueCheck, thisRun: ReturnType<typeof syncRun>) 
         const { toSyncPlaylists } = getSavedPlaylists()
         // One that is not due keeps its last entry: an error stands until it syncs
         clearSyncTypeLogs('playlists', toSyncPlaylists.map(({ id }) => id));
-        if (hasNothingEnrolled(toSyncPlaylists, 'playlists', 'playlists')) {
+        if (hasNothingEnrolled(toSyncPlaylists, 'playlists', thisRun.complete)) {
             // Same reason as the albums job: stale missing-track files would
             // keep feeding the Lidarr and slskd queues after the last playlist
             // was removed
@@ -120,12 +120,13 @@ async function runPlaylists(due: DueCheck, thisRun: ReturnType<typeof syncRun>) 
             // Update progress
             thisRun.progress(i + 1, inRun.length);
 
-            const listed = inRun[i];
+            // Read anew, and again after the search in Plex: the Plex playlist of one removed since may be another item's by now
+            const asSaved = () => getSavedPlaylists().toSyncPlaylists.find(({ id }) => id === inRun[i]?.id);
+            const listed = asSaved();
             if (!listed || !await due(listed, syncState, findArrived))
                 continue;
 
-            // Read anew: the Plex playlist of one removed since the run began may be another item's by now
-            const item = getSavedPlaylists().toSyncPlaylists.find(({ id }) => id === listed.id);
+            const item = asSaved();
             if (!item)
                 continue;
 
