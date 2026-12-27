@@ -57,7 +57,7 @@ export default function LidarrSettings() {
                 </Box>
                 <Details summary="Sync a playlist minutes after its album arrives">
                     <Typography variant="body2" color="textSecondary" sx={{ mt: 1, overflowWrap: 'anywhere' }}>
-                        In Lidarr, go to Settings → Connect and add a Webhook for On Release Import and On Upgrade, with the URL {`${window.location.origin}/api/lidarr/imported`}. Lidarr must reach that address without a login. Without the webhook, the nightly sync finds the new songs.
+                        In Lidarr, go to Settings → Connect and add a Webhook for On Release Import and On Upgrade, with the URL {`${window.location.origin}/api/lidarr/imported`}. Where a proxy shows a login page at that address, use this app’s local one instead. Without the webhook, the nightly sync finds the new songs.
                     </Typography>
                 </Details>
             </>}
