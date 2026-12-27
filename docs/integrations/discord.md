@@ -29,6 +29,7 @@ After each nightly run: the main sync, SLSKD and Lidarr. The message lists what 
 - A playlist or album that did not sync
 - A Spotify account that could not be used
 - A run that ended with an error
+- A run that was cut off, by a restart say. The main sync and the Lidarr sync first [run again](../synchronization#how-it-works), so you hear of them only when that run is cut off too
 - Albums or songs that could not be sent to Lidarr or SLSKD
 
 You get each problem once, not every night. If it is solved and comes back later, you get it again. After you save an address, also the same one, you get what is still open once more. A sync that you start yourself sends no message.

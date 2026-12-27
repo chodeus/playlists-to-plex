@@ -69,7 +69,7 @@ const MID_WRITE_MS = 60_000;
 // A holder touches its lock this often. A restarted container hands the same pids out again, so a
 // live pid alone does not prove the holder lives: a lock untouched for STALE_MS was left behind
 const HEARTBEAT_MS = 30_000;
-const STALE_MS = 5 * 60_000;
+export const STALE_MS = 5 * 60_000;
 
 function ageMs(path: string) {
     try {

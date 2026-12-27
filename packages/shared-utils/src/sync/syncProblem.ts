@@ -43,6 +43,13 @@ export function notSent(count: number, name: 'album' | 'song') {
     return count === 0 ? undefined : `${counted(count, name)} could not be sent.`;
 }
 
+/** The runs, with an error for each that a stop cut short: its log says that it runs, but nothing does. */
+export function markCutShort(runs: SyncTypeLogCollection | null, isRunning: (type: SyncType) => boolean) {
+    const cutShort = Object.values(runs ?? {}).flatMap(run => run?.status === 'running' && !isRunning(run.type) ? [[run.type, { ...run, status: 'error', error: 'The run did not finish.' }]] : []);
+
+    return { ...runs, ...Object.fromEntries(cutShort) } as SyncTypeLogCollection;
+}
+
 /** The top bar's words for what the last sync left undone; undefined when there is nothing to say. */
 export function syncProblem(runs: SyncTypeLogCollection | null, logs: SyncLogCollection | null, savedItems: SavedItem[]) {
     const lastStart = runs?.playlists?.start ?? 0;
