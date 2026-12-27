@@ -53,8 +53,13 @@ In your [Spotify Developer Dashboard](https://developer.spotify.com/dashboard):
 {: .important }
 The redirect URI in your Spotify app **must exactly match** the `SPOTIFY_API_REDIRECT_URI` environment variable.
 
-{: .note }
-The address from before this app was renamed, `https://chodeus.github.io/spotify-to-plex/callback.html`, still works. If you have it, leave it in both places.
+### Moving From the Old Address
+
+The address from before this app was renamed, `https://chodeus.github.io/spotify-to-plex/callback.html`, still works, but it will be switched off. While you use it, the **Sources** page says so. To move:
+
+1. Add the redirect URI above to your Spotify app, and save. Leave the old one there for now.
+2. Change `SPOTIFY_API_REDIRECT_URI` in your container to the same address.
+3. On the **Sources** page, press **Connect another account** to test it. While you are signed in at spotify.com, this connects the same account again. Then remove the old address from your Spotify app.
 
 ---
 

@@ -72,7 +72,7 @@ All data is stored in `/app/config` - make sure to mount this as a volume for pe
 
 The old image, `ghcr.io/chodeus/spotify-to-plex`, and its `:testing` tag get no updates after version 2.0.0.
 
-Change your container's image to `ghcr.io/chodeus/playlists-to-plex:latest` or `:nightly`. On Unraid, edit the container and change **Repository**. Keep the config folder and the redirect URI as they are.
+Change your container's image to `ghcr.io/chodeus/playlists-to-plex:latest` or `:nightly`. On Unraid, edit the container and change **Repository**. Keep the config folder as it is. The redirect URI has [a new address](spotify/authentication#moving-from-the-old-address) too.
 
 ### Optional Environment Variables
 

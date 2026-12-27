@@ -11,6 +11,24 @@ import { findPickableHomeUser } from '@spotify-to-plex/plex-helpers/utils/plexSe
 import { describeHttpError } from '@spotify-to-plex/http-client/describeHttpError';
 
 export type GetSpotifyUserResponse = SpotifyUser
+
+// null takes the day away
+const isPastDay = (value: unknown) => value === null || (typeof value === 'number' && value > 0 && value <= Date.now());
+
+function applySettings(user: SpotifyUser, { sync, label, recent_context, connected_at }: { sync?: unknown, label?: unknown, recent_context?: unknown, connected_at?: number | null }) {
+    if (typeof sync === 'boolean')
+        user.sync = sync;
+
+    if (typeof recent_context === 'boolean')
+        user.recentContext = recent_context;
+
+    if (typeof label === 'string')
+        user.label = label;
+
+    if (connected_at !== undefined)
+        user.connected_at = connected_at ?? undefined;
+}
+
 const router = createRouter<NextApiRequest, NextApiResponse>()
     .get(
         async (_req, res) => {
@@ -32,7 +50,10 @@ const router = createRouter<NextApiRequest, NextApiResponse>()
             if (!existsSync(credentialsPath))
                 return res.status(400).json({ error: "No users are currently connected." })
 
-            const { id, sync, label, recent_context, plex_home_user } = req.body;
+            const { id, plex_home_user, connected_at } = req.body;
+
+            if (connected_at !== undefined && !isPastDay(connected_at))
+                return res.status(400).json({ error: "The day the account was connected must be today or earlier." })
 
             if (plex_home_user !== undefined && plex_home_user !== null && typeof plex_home_user !== 'string')
                 return res.status(400).json({ error: "plex_home_user must be a Home user's uuid, or null for the owner." })
@@ -57,14 +78,7 @@ const router = createRouter<NextApiRequest, NextApiResponse>()
 
             const { user } = credential;
 
-            if (typeof sync === 'boolean')
-                user.sync = sync;
-
-            if (typeof recent_context === 'boolean')
-                user.recentContext = recent_context;
-
-            if (typeof label === 'string')
-                user.label = label;
+            applySettings(user, req.body);
 
             // null goes back to the owner's account
             if (plex_home_user === null)
