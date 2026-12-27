@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_MATCH_FILTERS, DEFAULT_SEARCH_APPROACHES, DEFAULT_TEXT_PROCESSING } from '@spotify-to-plex/music-search/config/default-config';
 import type { SavedItem } from '@spotify-to-plex/shared-types/spotify/SavedItem';
-import { isSyncRunning } from '@spotify-to-plex/shared-utils/utils/syncLock';
+import { isSyncRunning, runExclusive } from '@spotify-to-plex/shared-utils/utils/syncLock';
 
 type PlexSong = { key: string; title: string; artist: string; album: string };
 const { plex, loadSpotifyData, putPlexPlaylist } = vi.hoisted(() => ({ plex: { songs: [] as PlexSong[], down: false, asked: [] as string[], onSearch: () => { /* set by a test */ } }, loadSpotifyData: vi.fn(), putPlexPlaylist: vi.fn() }));
@@ -36,7 +36,7 @@ vi.mock('@/helpers/errors/generateError', async () => import('../../../web/src/h
 vi.mock('../utils/findMissingTidalTracks', () => ({ findMissingTidalTracks: async () => [] }));
 
 const { syncPlaylists } = await import('./playlists');
-const { QUIET_MS } = await import('./arrivals');
+const { MAX_WAIT_MS, QUIET_MS } = await import('./arrivals');
 const { default: lidarrImported } = await import('../../../web/pages/api/lidarr/imported');
 
 const YESTERDAY = Date.now() - 24 * 60 * 60 * 1000;
@@ -190,7 +190,7 @@ describe('the search for songs that arrived', () => {
     });
 });
 
-describe('a message from Lidarr', () => {
+describe('a message from Lidarr', { timeout: 30_000 }, () => {
     const LAST_RUN = { playlists: { type: 'playlists', status: 'error', start: YESTERDAY, end: YESTERDAY + 1, error: 'Spotify was down' } };
     const post = async (body: unknown) => {
         const answer = { status: 200, body: undefined as unknown };
@@ -213,11 +213,13 @@ describe('a message from Lidarr', () => {
         eventType: 'Download', instanceName: 'Lidarr', applicationUrl: '', isUpgrade: false, artist: { id: 1, name: artist, path: '/music', mbId: 'x' },
         album: { id: 2, title: 'Album' }, tracks: titles.map((title, id) => ({ id, title, trackNumber: '1' })), trackFiles: []
     });
-    const settled = () => vi.waitFor(() => { expect([plex.asked.length > 0, isSyncRunning('playlists')]).toEqual([true, false]) });
+    const SLOW = { timeout: 10_000 };
+    const settled = () => vi.waitFor(() => { expect([plex.asked.length > 0, isSyncRunning('playlists')]).toEqual([true, false]) }, SLOW);
 
     beforeEach(() => {
         write('sync_type_log.json', LAST_RUN);
-        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        // An hour behind: a new lock file has the real time, and a clock ahead of that takes it for one left behind
+        vi.useFakeTimers({ now: Date.now() - 3_600_000, toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
     });
     afterEach(() => { vi.useRealTimers() });
 
@@ -247,6 +249,42 @@ describe('a message from Lidarr', () => {
         await settled();
 
         expect(loaded()).toEqual(['spotify:playlist:dance']);
+    });
+
+    it.each(['all', 'playlists', 'albums', 'users'])('waits for the %s sync to end', async lock => {
+        plex.songs = [inPlex('Anthem')];
+        let end = () => { /* set as the sync starts */ };
+        const running = runExclusive(lock, () => new Promise<void>(resolve => { end = resolve }));
+        await post(imported('Someone', 'Anthem'));
+        await vi.advanceTimersByTimeAsync(QUIET_MS * 3);
+        expect(plex.asked).toEqual([]);
+
+        end();
+        await running;
+        await vi.advanceTimersByTimeAsync(QUIET_MS);
+        await settled();
+        expect(loaded()).toEqual(['spotify:playlist:rock']);
+    });
+
+    it('looks after 15 minutes while imports keep coming, and later for one that Plex may not list yet', async () => {
+        await post(imported('Someone', 'Anthem'));
+
+        for (let waited = 0; waited < MAX_WAIT_MS - 60_000; waited += 60_000) {
+            await vi.advanceTimersByTimeAsync(60_000);
+            await post(imported('Someone', 'Elsewhere'));
+        }
+
+        expect(plex.asked).toEqual([]);
+        await vi.advanceTimersByTimeAsync(59_000);
+        await post(imported('Someone', 'Midnight'));
+        await vi.advanceTimersByTimeAsync(1000);
+        await settled();
+        expect(plex.asked.filter(query => query.includes('anthem'))).not.toEqual([]);
+        expect(plex.asked.filter(query => query.includes('midnight'))).toEqual([]);
+
+        await vi.advanceTimersByTimeAsync(QUIET_MS);
+        await vi.waitFor(() => { expect(plex.asked.filter(query => query.includes('midnight'))).not.toEqual([]) }, SLOW);
+        await settled();
     });
 
     it('looks for the songs of an import once, not again after the next one', async () => {

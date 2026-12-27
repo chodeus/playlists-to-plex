@@ -35,11 +35,11 @@ export async function syncPlaylists(force = process.argv.slice(2).includes("forc
     return runExclusive('playlists', () => runPlaylists(force ? async () => true : isDue, syncRun('playlists', only)), force ? 0 : SCHEDULED_WAIT_MS);
 }
 
-/** Syncs only the playlists that miss a song Plex has now, of the songs that maybeArrived picks. A run that is going ends first. */
+/** Syncs only the playlists that miss a song Plex has now, of the songs that maybeArrived picks. */
 export async function syncArrivedPlaylists(maybeArrived: (song: SlskdTrackData) => boolean) {
     const hasOne: DueCheck = (item, syncState, findArrived) => hasArrival(item, syncState.missingSongs(item.id).filter(maybeArrived), findArrived);
 
-    return runExclusive('playlists', () => runPlaylists(hasOne, quietRun), SCHEDULED_WAIT_MS);
+    return runExclusive('playlists', () => runPlaylists(hasOne, quietRun));
 }
 
 type ArrivedSongFinder = ReturnType<typeof arrivedSongFinder>;

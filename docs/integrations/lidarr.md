@@ -75,7 +75,7 @@ Without this, a playlist gets an imported song at the next nightly check. To get
 3. Set **URL** to `http://[IP-ADDRESS]:9030/api/lidarr/imported` and leave **Method** on **POST**.
 4. Click **Test**, then **Save**.
 
-Two minutes after the last import, Playlists to Plex looks in Plex for the missing songs that the new albums may hold, and syncs each playlist that misses one. Plex must have the album by then: under the same **Connect** page, a **Plex Media Server** connection makes Lidarr update the library at once.
+Two minutes after the last import, or every 15 minutes while imports keep coming, Playlists to Plex looks in Plex for the missing songs that the new albums may hold. It then syncs each playlist that misses one. While another sync runs, it waits for that to end. Plex must have the album by then: under the same **Connect** page, a **Plex Media Server** connection makes Lidarr update the library at once.
 
 ---
 
