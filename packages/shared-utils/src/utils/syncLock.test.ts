@@ -105,6 +105,16 @@ describe('runExclusive', () => {
         await expect(running).resolves.toBe('first');
     });
 
+    it('starts once the run before it ends, when it may wait that long', async () => {
+        const first = heldRun();
+        const running = runExclusive('lidarr', first.run);
+        const second = runExclusive('lidarr', async () => 'second', 5000);
+        setTimeout(() => first.finish(), 100);
+
+        await expect(running).resolves.toBe('first');
+        await expect(second).resolves.toBe('second');
+    });
+
     it('lets a different sync run alongside', async () => {
         const first = heldRun();
         const running = runExclusive('lidarr', first.run);

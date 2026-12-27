@@ -160,12 +160,15 @@ function acquire(name: string): (() => void) | undefined {
     return undefined;
 }
 
+/** How long a scheduled run waits for one started by hand: its next turn is a day away. */
+export const SCHEDULED_WAIT_MS = 30 * 60_000;
+
 /**
- * Runs the sync unless a run of it is already going; that one is left to finish and this
+ * Runs the sync unless a run of it is still going after waitMs; that one is left to finish and this
  * returns undefined without starting. The lock is released however the run ends.
  */
-export async function runExclusive<T>(name: string, run: () => Promise<T>): Promise<T | undefined> {
-    const release = acquire(name);
+export async function runExclusive<T>(name: string, run: () => Promise<T>, waitMs = 0): Promise<T | undefined> {
+    const release = acquire(name) ?? (waitMs > 0 ? await waitForLock(name, waitMs) : undefined);
     if (!release) {
         console.log(`The ${name} sync is already running; not starting another`);
 

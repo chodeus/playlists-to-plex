@@ -4,26 +4,24 @@ import { getMusicSearchConfig } from "@spotify-to-plex/music-search/functions/ge
 import { matchAlbumTracks } from "./matchAlbumTracks";
 import { getSavedAlbums } from "../utils/getSavedAlbums";
 import { getNestedSyncLogsForType } from "../utils/getNestedSyncLogsForType";
-import { startSyncType } from "../utils/startSyncType";
 import { clearSyncTypeLogs } from "../utils/clearSyncTypeLogs";
-import { completeSyncType } from "../utils/completeSyncType";
 import { hasNothingEnrolled } from "../utils/hasNothingEnrolled";
-import { errorSyncType } from "../utils/errorSyncType";
-import { updateSyncTypeProgress } from "../utils/updateSyncTypeProgress";
+import { syncRun } from "../utils/syncRun";
 import { loadSpotifyData } from "../utils/loadSpotifyData";
 import { getSettings } from "@spotify-to-plex/plex-config/functions/getSettings";
 import { emptyMissingLists, missingAlbumListsFor, writeMissingLists } from "../utils/missingLists";
 import { ALBUMS_STATE_FILE, clearSyncState, openSyncState } from "../utils/syncState";
 import { RateLimitExceededError } from "@spotify-to-plex/shared-utils/spotify/RateLimitExceededError";
-import { runExclusive } from "@spotify-to-plex/shared-utils/utils/syncLock";
+import { runExclusive, SCHEDULED_WAIT_MS } from "@spotify-to-plex/shared-utils/utils/syncLock";
 import { ensurePlexConnection } from "@spotify-to-plex/plex-helpers/utils/ensurePlexConnection";
 import { withoutHandMatched } from "../utils/handMatches";
+import type { SavedItem } from "@spotify-to-plex/shared-types/spotify/SavedItem";
 
 
-/** Syncs every enrolled album that is due; force syncs them all, whatever their interval. */
-export async function syncAlbums(force = process.argv.slice(2).includes("force")) {
-    // A second start while a run is going - two clicks, or by hand during the scheduled run - ends at once
-    return runExclusive('albums', () => runAlbums(force));
+/** Syncs every enrolled album that is due; force syncs them all, and only just that one, whatever their interval. */
+export async function syncAlbums(force = process.argv.slice(2).includes("force"), only?: SavedItem) {
+    // A second start by hand while a run is going ends at once; the scheduled run, which forces nothing, waits its turn
+    return runExclusive('albums', () => runAlbums(force, only), force ? 0 : SCHEDULED_WAIT_MS);
 }
 
 /** Loads one album after the other. After one that Spotify limits, the next asks once: waiting for each would hold up the whole sync. */
@@ -40,9 +38,9 @@ function albumLoader() {
     });
 }
 
-async function runAlbums(force: boolean) {
-    // Start sync type logging
-    startSyncType('albums');
+async function runAlbums(force: boolean, only?: SavedItem) {
+    const thisRun = syncRun('albums', only);
+    thisRun.start();
 
     try {
 
@@ -70,13 +68,15 @@ async function runAlbums(force: boolean) {
         const syncState = openSyncState(ALBUMS_STATE_FILE)
         const loadAlbum = albumLoader()
 
-        for (let i = 0; i < toSyncAlbums.length; i++) {
-            const item = toSyncAlbums[i];
+        const inRun = thisRun.itemsOf(toSyncAlbums)
+
+        for (let i = 0; i < inRun.length; i++) {
+            const item = inRun[i];
             if (!item)
                 continue;
 
             // Update progress
-            updateSyncTypeProgress('albums', i + 1, toSyncAlbums.length);
+            thisRun.progress(i + 1, inRun.length);
 
             const { id, title, uri, user, sync_interval } = item;
             let days = Number(sync_interval)
@@ -160,11 +160,10 @@ async function runAlbums(force: boolean) {
         if (lists)
             writeMissingLists('album', lists)
 
-        // Mark sync as complete
-        completeSyncType('albums');
+        thisRun.complete();
     } catch (e: unknown) {
         const message = e instanceof Error ? e.message : 'Unknown error';
-        errorSyncType('albums', message);
+        thisRun.error(message);
         throw e;
     }
 }

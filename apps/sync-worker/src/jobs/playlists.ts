@@ -4,12 +4,10 @@ import { getMusicSearchConfig } from "@spotify-to-plex/music-search/functions/ge
 import { matchPlaylistTracks } from "./matchPlaylistTracks";
 import { getSavedPlaylists } from "../utils/getSavedPlaylists";
 import { getNestedSyncLogsForType } from "../utils/getNestedSyncLogsForType";
-import { startSyncType } from "../utils/startSyncType";
 import { clearSyncTypeLogs } from "../utils/clearSyncTypeLogs";
-import { completeSyncType } from "../utils/completeSyncType";
 import { hasNothingEnrolled } from "../utils/hasNothingEnrolled";
-import { errorSyncType } from "../utils/errorSyncType";
-import { updateSyncTypeProgress } from "../utils/updateSyncTypeProgress";
+import { syncRun } from "../utils/syncRun";
+import { arrivedSongFinder } from "../utils/arrivedSongFinder";
 import { loadSpotifyData } from "../utils/loadSpotifyData";
 import { loadExternalPlaylist } from "@spotify-to-plex/shared-utils/sources/loadExternalPlaylist";
 import { putPlexPlaylist } from "../utils/putPlexTracks";
@@ -22,21 +20,55 @@ import { getSettings } from "@spotify-to-plex/plex-config/functions/getSettings"
 import { findMissingTracks } from "../utils/findMissingTracks";
 import { emptyMissingLists, missingListsFor, underLastAlbum, writeMissingLists } from "../utils/missingLists";
 import { PLAYLISTS_STATE_FILE, clearSyncState, openSyncState } from "../utils/syncState";
-import { runExclusive } from "@spotify-to-plex/shared-utils/utils/syncLock";
+import { runExclusive, SCHEDULED_WAIT_MS } from "@spotify-to-plex/shared-utils/utils/syncLock";
 import { ensurePlexConnection } from "@spotify-to-plex/plex-helpers/utils/ensurePlexConnection";
 import { withoutHandMatched } from "../utils/handMatches";
+import type { PlexMusicSearchConfig } from "@spotify-to-plex/plex-music-search/types/PlexMusicSearchConfig";
+import type { SavedItem } from "@spotify-to-plex/shared-types/spotify/SavedItem";
 
 
 
-/** Syncs every enrolled playlist that is due; force syncs them all, whatever their interval. */
-export async function syncPlaylists(force = process.argv.slice(2).includes("force")) {
-    // A second start while a run is going - two clicks, or by hand during the scheduled run - ends at once
-    return runExclusive('playlists', () => runPlaylists(force));
+/** Syncs every enrolled playlist that is due, or that misses a song Plex has now; force syncs them all, and only just that one, whatever their interval. */
+export async function syncPlaylists(force = process.argv.slice(2).includes("force"), only?: SavedItem) {
+    // A second start by hand while a run is going ends at once; the scheduled run, which forces nothing, waits its turn
+    return runExclusive('playlists', () => runPlaylists(force, only), force ? 0 : SCHEDULED_WAIT_MS);
 }
 
-async function runPlaylists(force: boolean) {
-    // Start sync type logging
-    startSyncType('playlists');
+/** Whether the playlist syncs in this run: its interval has passed, or Plex now has a song that its last sync missed. */
+async function isDue({ id, title, sync_interval }: SavedItem, syncState: ReturnType<typeof openSyncState>, findArrived: ReturnType<typeof arrivedSongFinder>) {
+    let days = Number(sync_interval)
+    if (isNaN(days))
+        days = 0;
+
+    // From the stored state: the log also holds failed syncs
+    const nextSync = syncState.notDueUntil(id, days)
+    if (!nextSync)
+        return true;
+
+    const song = await findArrived(syncState.missingSongs(id));
+    if (song)
+        console.log(`Syncing ${title} before its interval has passed: Plex now has "${song.track_name}"`)
+    else
+        console.log(`Next sync on: ${nextSync.toString()}`)
+
+    return !!song;
+}
+
+async function loadSearchConfig(uri: string, token: string): Promise<PlexMusicSearchConfig> {
+    const musicSearchConfig = await getMusicSearchConfig();
+    if (!musicSearchConfig)
+        throw new Error(`Music search config not found`)
+
+    const { searchApproaches } = musicSearchConfig;
+    if (!searchApproaches || searchApproaches.length === 0)
+        throw new Error(`Search approaches not found`)
+
+    return { uri, token, musicSearchConfig, searchApproaches };
+}
+
+async function runPlaylists(force: boolean, only?: SavedItem) {
+    const thisRun = syncRun('playlists', only);
+    thisRun.start();
 
     try {
 
@@ -61,32 +93,29 @@ async function runPlaylists(force: boolean) {
         if (!settings.uri || !settings.token)
             throw new Error("No plex connection found")
 
-
+        const plexSearchConfig = await loadSearchConfig(settings.uri, settings.token);
         const syncState = openSyncState(PLAYLISTS_STATE_FILE)
+        const findArrived = arrivedSongFinder(plexSearchConfig)
         const lastMissing = syncState.missingTrackIds()
         const lastLists = syncState.lastLists()
 
-        for (let i = 0; i < toSyncPlaylists.length; i++) {
+        const inRun = thisRun.itemsOf(toSyncPlaylists)
+
+        for (let i = 0; i < inRun.length; i++) {
             // Update progress
-            updateSyncTypeProgress('playlists', i + 1, toSyncPlaylists.length);
+            thisRun.progress(i + 1, inRun.length);
+
+            const listed = inRun[i];
+            if (!listed || (!force && !await isDue(listed, syncState, findArrived)))
+                continue;
 
             // Read anew: the Plex playlist of one removed since the run began may be another item's by now
-            const item = getSavedPlaylists().toSyncPlaylists.find(({ id }) => id === toSyncPlaylists[i]?.id);
+            const item = getSavedPlaylists().toSyncPlaylists.find(({ id }) => id === listed.id);
             if (!item)
                 continue;
 
-            const { id, title, uri, user, sync_interval } = item;
+            const { id, title, uri, user } = item;
             const plexTarget = plexTargetOf(item);
-            let days = Number(sync_interval)
-            if (isNaN(days))
-                days = 0;
-
-            // From the stored state: the log also holds failed syncs
-            const nextSync = force ? undefined : syncState.notDueUntil(id, days)
-            if (nextSync) {
-                console.log(`Next sync on: ${nextSync.toString()}`)
-                continue;
-            }
 
             //////////////////////////////////
             // Load Plex playlist
@@ -111,25 +140,9 @@ async function runPlaylists(force: boolean) {
                 // A blank saved title would leave the playlist or collection with no readable name in Plex
                 const plexTitle = title?.trim() ? title : data.title
 
-                //////////////////////////////////////
-                // Load music search configuration
-                //////////////////////////////////////
-                const musicSearchConfig = await getMusicSearchConfig();
-                if(!musicSearchConfig)
-                    throw new Error(`Music search config not found`)
-
-                const {searchApproaches} = musicSearchConfig;
-                if(!searchApproaches || searchApproaches.length === 0)
-                    throw new Error(`Search approaches not found`)
-
-                const plexSearchConfig = {
-                    uri: settings.uri,
-                    token: settings.token,
-                    musicSearchConfig,
-                    searchApproaches
-                };
-
-                const { result, standIns, searched } = await matchPlaylistTracks(plexSearchConfig, data.tracks)
+                // With the album of its last sync where Spotify gave none: a match can depend on it
+                const tracks = data.tracks.map(track => underLastAlbum(track, lastLists))
+                const { result, standIns, searched } = await matchPlaylistTracks(plexSearchConfig, tracks)
                 const items = plexItemsFor(result, standIns)
 
                 ////////////
@@ -153,7 +166,7 @@ async function runPlaylists(force: boolean) {
                 if (unsearched.length > 0)
                     console.log(`Plex or MusicBrainz did not answer for ${unsearched.length} tracks; they keep their status from the last sync`)
 
-                const missingTracks = findMissingTracks(searched, result, lastMissing, standIns).map(track => underLastAlbum(track, lastLists))
+                const missingTracks = findMissingTracks(searched, result, lastMissing, standIns)
                 if (missingTracks.length > 0)
                     console.log(`Missing ${missingTracks.length} tracks`)
 
@@ -183,11 +196,10 @@ async function runPlaylists(force: boolean) {
         if (lists)
             writeMissingLists('track', lists)
 
-        // Mark sync as complete
-        completeSyncType('playlists');
+        thisRun.complete();
     } catch (e: unknown) {
         const message = e instanceof Error ? e.message : 'Unknown error';
-        errorSyncType('playlists', message);
+        thisRun.error(message);
         throw e;
     }
 }

@@ -1,0 +1,234 @@
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DEFAULT_MATCH_FILTERS, DEFAULT_SEARCH_APPROACHES, DEFAULT_TEXT_PROCESSING } from '@spotify-to-plex/music-search/config/default-config';
+import type { SavedItem } from '@spotify-to-plex/shared-types/spotify/SavedItem';
+
+type PlexSong = { key: string; title: string; artist: string; album: string };
+const { plex, loadSpotifyData, putPlexPlaylist } = vi.hoisted(() => ({ plex: { songs: [] as PlexSong[], down: false, asked: [] as string[], onSearch: () => { /* set by a test */ } }, loadSpotifyData: vi.fn(), putPlexPlaylist: vi.fn() }));
+
+// The search, the match rules, the saved matches and the state files are real; Plex answers its search as the real one does
+vi.mock('@spotify-to-plex/http-client/AxiosRequest', () => ({ AxiosRequest: { get: vi.fn(async (url: string) => {
+    const { pathname, searchParams } = new URL(url);
+    const query = searchParams.get('query')?.toLowerCase() ?? '';
+    plex.asked.push(query);
+    plex.onSearch();
+    if (plex.down)
+        throw new Error('connect ECONNREFUSED');
+
+    if (pathname !== '/hubs/search')
+        return { data: { MediaContainer: { size: 0 } } };
+
+    const Metadata = plex.songs.filter(({ title }) => query.includes(title.toLowerCase().split(' ')[0]!)).map(({ key, title, artist, album }) => (
+        { key, guid: `plex://track/${key}`, title, duration: 200_000, parentTitle: album, grandparentTitle: artist }
+    ));
+
+    return { data: { MediaContainer: { size: 1, Hub: [{ type: 'track', Metadata }] } } };
+}) } }));
+vi.mock('@spotify-to-plex/plex-helpers/utils/ensurePlexConnection', () => ({ ensurePlexConnection: vi.fn() }));
+vi.mock('../utils/loadSpotifyData', () => ({ loadSpotifyData }));
+vi.mock('../utils/putPlexTracks', () => ({ putPlexPlaylist }));
+vi.mock('../utils/findMissingTidalTracks', () => ({ findMissingTidalTracks: async () => [] }));
+
+const { syncPlaylists } = await import('./playlists');
+
+const YESTERDAY = Date.now() - 24 * 60 * 60 * 1000;
+// A Spotify id is 22 characters: a shorter one gets no Spotify link
+const sp = (name: string) => name.padEnd(22, '0');
+const songs: Record<string, string> = { rock: 'Anthem', dance: 'Midnight' };
+const listed = (title: string) => ({ spotify_id: sp(title), artist_name: 'Band', track_name: title, album_name: 'Album', spotify_album_id: sp('album'), duration_ms: 200_000 });
+const missing = (title: string) => ({ spotify: [sp(title)], tidal: [], lidarr: [{ artist_name: 'Band', album_name: 'Album', spotify_album_id: sp('album') }], slskd: [listed(title)] });
+const playlist = (id: string): SavedItem => ({ type: 'spotify-playlist', id, title: id, uri: `spotify:playlist:${id}`, image: '', sync: true, sync_interval: '7' });
+const inPlex = (title: string, artist = 'Band'): PlexSong => ({ key: '/library/metadata/1', title, artist, album: 'Album' });
+
+let dir: string;
+const write = (name: string, data: unknown) => { writeFileSync(join(dir, name), JSON.stringify(data)) };
+const read = (name: string) => JSON.parse(readFileSync(join(dir, name), 'utf8'));
+const loaded = () => loadSpotifyData.mock.calls.map(([uri]) => uri as string);
+const stillMissing = () => Object.fromEntries(Object.entries(read('playlists_sync_state.json') as Record<string, { missing: { spotify: string[] } }>).map(([id, state]) => [id, state.missing.spotify]));
+
+// Two playlists on a 7-day interval, last synced yesterday, each missing its one song
+beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'arrived-songs-'));
+    process.env.STORAGE_DIR = dir;
+    write('plex.json', { uri: 'http://plex.test:32400', token: 'token', id: 'machine' });
+    // A missing config file is written back unawaited, after the test has removed the folder
+    write('match-filters.json', DEFAULT_MATCH_FILTERS);
+    write('text-processing.json', DEFAULT_TEXT_PROCESSING);
+    write('search-approaches.json', DEFAULT_SEARCH_APPROACHES);
+    write('spotify_saved_items.json', [playlist('rock'), playlist('dance')]);
+    write('playlists_sync_state.json', { rock: { synced_at: YESTERDAY, missing: missing('Anthem') }, dance: { synced_at: YESTERDAY, missing: missing('Midnight') } });
+    plex.songs = [];
+    plex.down = false;
+    plex.asked = [];
+    plex.onSearch = () => { /* nothing */ };
+    putPlexPlaylist.mockReset();
+    loadSpotifyData.mockReset().mockImplementation(async (uri: string) => {
+        const title = songs[uri.split(':')[2] ?? ''] ?? '';
+
+        return { title: uri, image: '', tracks: [{ id: sp(title), title, album: 'Album', album_id: sp('album'), artists: ['Band'], duration_ms: 200_000 }] };
+    });
+
+    for (const method of ['log', 'warn', 'error'] as const)
+        vi.spyOn(console, method).mockImplementation(() => { /* expected */ });
+});
+afterEach(() => {
+    vi.restoreAllMocks();
+    rmSync(dir, { recursive: true, force: true });
+});
+
+describe('a playlist that is not due', () => {
+    it('syncs once Plex has a song it misses, and only that playlist', async () => {
+        plex.songs = [inPlex('Anthem')];
+
+        await syncPlaylists(false);
+
+        expect(loaded()).toEqual(['spotify:playlist:rock']);
+        expect(putPlexPlaylist.mock.calls.map(([, id, , items]) => [id, items])).toEqual([['rock', [{ key: '/library/metadata/1', source: undefined }]]]);
+        expect(stillMissing()).toEqual({ rock: [], dance: [sp('Midnight')] });
+        expect(read('missing_tracks_slskd.json')).toEqual([listed('Midnight')]);
+    });
+
+    it.each([
+        ['has none of the songs', () => { plex.songs = [] }],
+        ["has only another artist's song of that name", () => { plex.songs = [inPlex('Anthem', 'Someone Else')] }],
+        ['does not answer', () => { plex.down = true }]
+    ])('stays as it is when Plex %s', async (_case, arrange) => {
+        arrange();
+
+        await syncPlaylists(false);
+
+        expect(loaded()).toEqual([]);
+        expect(read('playlists_sync_state.json').rock.synced_at).toBe(YESTERDAY);
+        expect(stillMissing()).toEqual({ rock: [sp('Anthem')], dance: [sp('Midnight')] });
+    });
+});
+
+describe('the search for songs that arrived', () => {
+    const askedFor = () => ['one', 'two', 'three', 'four', 'five'].filter(title => plex.asked.some(query => query.includes(title)));
+    const misses = (rock: string[], dance: string[]) => {
+        const entry = (titles: string[]) => ({ synced_at: YESTERDAY, missing: { ...missing(''), slskd: titles.map(listed) } });
+        write('playlists_sync_state.json', { rock: entry(rock), dance: entry(dance) });
+    };
+
+    it('ends for the whole run once Plex has not answered for three songs in a row', async () => {
+        plex.down = true;
+        misses(['one', 'two'], ['three', 'four', 'five']);
+
+        await syncPlaylists(false);
+
+        expect(askedFor()).toEqual(['one', 'two', 'three']);
+    });
+
+    it('goes on after songs that Plex answers for', async () => {
+        misses(['one', 'two'], ['three', 'four', 'five']);
+
+        await syncPlaylists(false);
+
+        expect(askedFor()).toEqual(['one', 'two', 'three', 'four', 'five']);
+    });
+
+    it('asks once for a song that two playlists miss, and syncs both when it is there', async () => {
+        misses(['one'], ['one']);
+        await syncPlaylists(false);
+        const once = plex.asked.length;
+        plex.asked = [];
+        misses(['one'], []);
+        await syncPlaylists(false);
+        expect(once).toBe(plex.asked.length);
+
+        plex.songs = [inPlex('one')];
+        misses(['one'], ['one']);
+        await syncPlaylists(false);
+        expect(loaded()).toEqual(['spotify:playlist:rock', 'spotify:playlist:dance']);
+    });
+
+    // Plex's title and artist are not quite Spotify's: only the album makes it a match
+    it('finds a song by the album of its last sync, and so does the sync it starts, while Spotify gives no album', async () => {
+        const artist = 'Swedish House Mafia';
+        plex.songs = [{ ...inPlex('Anthem (Extended)', `${artist} vs. Knife Party`), album: 'Until Now' }];
+        write('playlists_sync_state.json', { rock: { synced_at: YESTERDAY, missing: { ...missing('Anthem'), lidarr: [{ artist_name: artist, album_name: 'Until Now', spotify_album_id: sp('album') }], slskd: [{ ...listed('Anthem'), artist_name: artist, album_name: 'Until Now' }] } } });
+        write('spotify_saved_items.json', [playlist('rock')]);
+        loadSpotifyData.mockImplementation(async (uri: string) => (
+            { title: uri, image: '', tracks: [{ id: sp('Anthem'), title: 'Anthem', album: 'Unknown Album', album_id: 'unknown', artists: [artist], duration_ms: 200_000 }] }
+        ));
+
+        await syncPlaylists(false);
+
+        expect(loaded()).toEqual(['spotify:playlist:rock']);
+        expect(stillMissing().rock).toEqual([]);
+    });
+
+    it('does not sync a playlist that was removed while it looked for its songs', async () => {
+        plex.songs = [inPlex('Anthem')];
+        plex.onSearch = () => { write('spotify_saved_items.json', [playlist('dance')]) };
+
+        await syncPlaylists(false);
+
+        expect(putPlexPlaylist).not.toHaveBeenCalled();
+    });
+
+    it('finds a song that Plex has under its second artist', async () => {
+        loadSpotifyData.mockImplementation(async (uri: string) => (
+            { title: uri, image: '', tracks: [{ id: sp('Anthem'), title: 'Anthem', album: 'Album', album_id: sp('album'), artists: ['Band', 'Guest'], duration_ms: 200_000 }] }
+        ));
+        await syncPlaylists(true, playlist('rock'));
+        loadSpotifyData.mockClear();
+        plex.songs = [inPlex('Anthem', 'Guest')];
+
+        await syncPlaylists(false);
+
+        expect(loaded()).toEqual(['spotify:playlist:rock']);
+        expect(stillMissing().rock).toEqual([]);
+    });
+});
+
+describe('a sync of one playlist', () => {
+    const LAST_RUN = { playlists: { type: 'playlists', status: 'error', start: YESTERDAY, end: YESTERDAY + 1, error: 'Spotify was down' } };
+    const errorOf = (id: string) => read('sync_log.json').playlists.find((log: { id: string }) => log.id === id)?.error;
+
+    beforeEach(() => { write('sync_type_log.json', LAST_RUN) });
+
+    it("leaves the others and the last full run's result as they are", async () => {
+        plex.songs = [inPlex('Anthem'), inPlex('Midnight')];
+
+        await syncPlaylists(true, playlist('dance'));
+
+        expect(loaded()).toEqual(['spotify:playlist:dance']);
+        expect(stillMissing()).toEqual({ rock: [sp('Anthem')], dance: [] });
+        expect(read('missing_tracks_slskd.json')).toEqual([listed('Anthem')]);
+        expect(read('sync_type_log.json')).toMatchObject(LAST_RUN);
+    });
+
+    it('holds back the nightly run until it ends, and ends a second start by hand at once', async () => {
+        plex.songs = [inPlex('Anthem')];
+        const load = loadSpotifyData.getMockImplementation()!;
+        let answer = () => { /* set once the first sync asks for its songs */ };
+        loadSpotifyData.mockImplementationOnce(async (uri: string) => {
+            await new Promise<void>(resolve => { answer = resolve });
+
+            return load(uri);
+        });
+
+        const byHand = syncPlaylists(true, playlist('dance'));
+        await vi.waitFor(() => { expect(loaded()).toHaveLength(1) });
+        const nightly = syncPlaylists(false);
+        await syncPlaylists(true);
+        expect(loaded()).toEqual(['spotify:playlist:dance']);
+
+        answer();
+        await Promise.all([byHand, nightly]);
+        expect(loaded()).toEqual(['spotify:playlist:dance', 'spotify:playlist:rock']);
+    });
+
+    it('says on the playlist why it could not start', async () => {
+        write('plex.json', {});
+
+        await expect(syncPlaylists(true, playlist('dance'))).rejects.toThrow('No plex connection found');
+
+        expect(errorOf('dance')).toBe('No plex connection found');
+        expect(errorOf('rock')).toBeUndefined();
+        expect(read('sync_type_log.json')).toMatchObject(LAST_RUN);
+    });
+});

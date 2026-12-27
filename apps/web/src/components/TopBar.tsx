@@ -53,7 +53,7 @@ export default function TopBar() {
     const { pathname } = useRouter();
     const section = sectionOf(pathname);
 
-    const { starting, onStart } = useStartSync('all');
+    const { starting, onStart } = useStartSync('/api/sync/all');
     const { data, failed } = usePolled('/api/sync/status', { first: lastStatus });
     useEffect(() => { lastStatus = { data, failed } }, [data, failed]);
     const problem = failed ? 'Sync status unknown' : data?.problem;

@@ -1,7 +1,8 @@
-import { cardOrigin, cardSource, type CardStatus, cardStatus, type LastSync } from "@/helpers/playlistCard";
+import { cardOrigin, cardSource, type CardStatus, cardStatus, type LastSync, syncRhythm } from "@/helpers/playlistCard";
 import { removeItem } from "@/helpers/removeItem";
+import { useStartSync } from "@/hooks/useStartSync";
 import type { SavedItem } from "@spotify-to-plex/shared-types/spotify/SavedItem";
-import { DeleteOutlined, MoreHoriz, QueueMusic, Tune } from "@mui/icons-material";
+import { DeleteOutlined, MoreHoriz, QueueMusic, Sync, Tune } from "@mui/icons-material";
 import { Box, Checkbox, IconButton, ListItemIcon, Menu, MenuItem, Typography } from "@mui/material";
 import Link from "next/link";
 import { type MouseEvent, useCallback, useState } from "react";
@@ -51,6 +52,12 @@ export default function PlaylistCard(props: Props) {
         onSettings(item);
     }, [item, onSettings]);
 
+    const { starting, onStart } = useStartSync(`/api/saved-items/sync?id=${encodeURIComponent(id)}`);
+    const onSyncClick = useCallback(() => {
+        setMenu(null);
+        onStart();
+    }, [onStart]);
+
     const onRemoveClick = useCallback(() => {
         setMenu(null);
         removeItem(item, onRemoved);
@@ -78,6 +85,7 @@ export default function PlaylistCard(props: Props) {
             }
             <Menu anchorEl={menu} open={!!menu} onClose={onCloseMenu}>
                 {!!songsPath && <MenuItem component={Link} href={songsPath}><ListItemIcon><QueueMusic /></ListItemIcon>Songs and matches</MenuItem>}
+                {!!syncRhythm(item) && <MenuItem disabled={starting} onClick={onSyncClick}><ListItemIcon><Sync /></ListItemIcon>Sync now</MenuItem>}
                 <MenuItem onClick={onSettingsClick}><ListItemIcon><Tune /></ListItemIcon>Settings</MenuItem>
                 <MenuItem onClick={onRemoveClick} sx={{ color: 'error.light' }}><ListItemIcon sx={{ color: 'inherit' }}><DeleteOutlined /></ListItemIcon>Remove</MenuItem>
             </Menu>
