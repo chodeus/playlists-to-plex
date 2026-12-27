@@ -265,6 +265,30 @@ describe('a message from Lidarr', { timeout: 30_000 }, () => {
         expect(loaded()).toEqual(['spotify:playlist:dance']);
     });
 
+    it.each([
+        ["by the song's second artist", 'Anthem', ['Band', 'Guest'], imported('Guest', 'Another name')],
+        ['by a title that starts with a bracket', '(Anthem)', ['Band'], imported('Various Artists', '(Anthem)')]
+    ])('finds the playlist %s, and looks for no other', async (_case, title, artists, body) => {
+        const misses = (song: object) => ({ synced_at: YESTERDAY, missing: { ...missing('Anthem'), slskd: [song] } });
+        write('playlists_sync_state.json', { rock: misses({ ...listed(title), artists }), dance: misses(listed('(Midnight)')) });
+        plex.songs = [inPlex(title)];
+        await post(body);
+        await vi.advanceTimersByTimeAsync(QUIET_MS);
+        await settled();
+
+        expect(loaded()).toEqual(['spotify:playlist:rock']);
+        expect(plex.asked.filter(query => query.includes('midnight'))).toEqual([]);
+    });
+
+    it.each([['no list', 'Anthem'], ['odd entries', [undefined, { title: 5 }, {}]]])('goes by the artist when the tracks are %s', async (_case, tracks) => {
+        plex.songs = [inPlex('Anthem')];
+        await expect(post({ ...imported('Band'), tracks })).resolves.toEqual({ status: 200, body: { ok: true } });
+        await vi.advanceTimersByTimeAsync(QUIET_MS);
+        await settled();
+
+        expect(loaded()).toEqual(['spotify:playlist:rock']);
+    });
+
     it.each(['all', 'playlists', 'albums', 'users'])('waits for the %s sync to end', async lock => {
         plex.songs = [inPlex('Anthem')];
         let end = () => { /* set as the sync starts */ };
