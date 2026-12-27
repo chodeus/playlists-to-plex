@@ -1,3 +1,4 @@
+import type { ChildProcess } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { getLidarrSettings } from "@spotify-to-plex/plex-config/functions/getLidarrSettings";
@@ -77,6 +78,13 @@ function tell({ notify }: Job) {
 }
 
 const planned = new Map<Job['script'], NodeJS.Timeout>();
+const running = new Map<ChildProcess, Job['script']>();
+
+/** Takes a job's mark away, unless another run of it still goes on: one that started late can overlap the next. */
+function unmark(script: Job['script']) {
+    if (![...running.values()].includes(script))
+        mark(script);
+}
 
 /** Runs a job unless it is switched off, and tells Discord after every exit: a run that ended with an error is told too. */
 export async function runJob(job: Job, run: 'first' | 'again' = 'first') {
@@ -85,7 +93,7 @@ export async function runJob(job: Job, run: 'first' | 'again' = 'first') {
     console.log(`\n📅 ${name} sync due at ${new Date().toISOString()}`);
 
     const notStarted = (error: unknown) => {
-        mark(script);
+        unmark(script);
         console.error(`❌ Failed to start the ${name} sync:`, error);
     };
 
@@ -98,8 +106,10 @@ export async function runJob(job: Job, run: 'first' | 'again' = 'first') {
 
         mark(script, run);
         const child = runScript(script);
+        running.set(child, script);
         child.on('exit', code => {
-            mark(script);
+            running.delete(child);
+            unmark(script);
             if (code === 0)
                 console.log(`✅ ${name} sync ended at ${new Date().toISOString()}`);
             else
@@ -107,7 +117,10 @@ export async function runJob(job: Job, run: 'first' | 'again' = 'first') {
 
             tell(job);
         });
-        child.on('error', notStarted);
+        child.on('error', error => {
+            running.delete(child);
+            notStarted(error);
+        });
     } catch (error) {
         notStarted(error);
     }

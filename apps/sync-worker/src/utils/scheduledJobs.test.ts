@@ -152,6 +152,22 @@ it('keeps the marks of the other jobs', async () => {
     expect(marks()).toEqual({ 'sync:slskd': 'first' });
 });
 
+it.each([[0, 1], [1, 0]] as const)('keeps the mark of two runs that overlap until both ended, run %i first', async (first, last) => {
+    for (const run of [0, 1]) {
+        write('package.json', { scripts: { sync: `while [ -f package.json ] && [ ! -f end-${run} ]; do sleep 0.01; done`, notify: 'true' } });
+        await runJob(JOBS.main);
+    }
+
+    write(`end-${first}`, '');
+    await waits[first];
+    expect(marks()).toEqual({ sync: 'first' });
+
+    write(`end-${last}`, '');
+    await waits[last];
+    expect(marks()).toEqual({});
+    await ran();
+});
+
 it.each(['{broken', 'null'])('starts with a marks file it cannot use: %s', async text => {
     writeFileSync(join(dir, MARKS), text);
     expect(await ranAfterStart()).toEqual([]);
