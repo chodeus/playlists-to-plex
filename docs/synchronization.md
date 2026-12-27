@@ -34,7 +34,7 @@ All times are based on your configured timezone (`TZ` environment variable) or U
 
 For example, if you set a playlist to sync every 7 days, the scheduler checks daily but only syncs that specific playlist once a week.
 
-A missing song usually does not wait for that day. The daily check also looks in Plex for each playlist's missing songs, by title and artist. When it finds one, that playlist syncs the same night.
+A missing song usually does not wait for that day. The daily check also looks in Plex for each playlist's missing songs, by title and artist. When it finds one, that playlist syncs the same night. With [a message from Lidarr](integrations/lidarr#sync-a-playlist-soon-after-an-import), it syncs minutes after the import.
 
 ---
 

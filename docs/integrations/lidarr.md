@@ -66,6 +66,17 @@ Trigger manually with a POST request:
 curl -X POST http://[IP-ADDRESS]:9030/api/sync/lidarr
 ```
 
+### Sync a Playlist Soon After an Import
+
+Without this, a playlist gets an imported song at the next nightly check. To get it within minutes, let Lidarr report its imports:
+
+1. In Lidarr, go to **Settings → Connect**, click **+** and pick **Webhook**.
+2. Tick only **On Release Import** and **On Upgrade**.
+3. Set **URL** to `http://[IP-ADDRESS]:9030/api/lidarr/imported` and leave **Method** on **POST**.
+4. Click **Test**, then **Save**.
+
+Two minutes after the last import, or every 15 minutes while imports keep coming, Playlists to Plex looks in Plex for the missing songs that the new albums may hold. It then syncs each playlist that misses one. While playlists, albums or accounts sync, it waits for that to end. Plex must have the album by then: under the same **Connect** page, a **Plex Media Server** connection makes Lidarr update the library at once.
+
 ---
 
 ## Downloading from Soulseek through a Lidarr plugin

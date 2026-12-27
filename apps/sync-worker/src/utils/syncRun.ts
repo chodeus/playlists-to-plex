@@ -5,6 +5,17 @@ import { getNestedSyncLogsForType } from "./getNestedSyncLogsForType";
 import { startSyncType } from "./startSyncType";
 import { updateSyncTypeProgress } from "./updateSyncTypeProgress";
 
+const nothing = () => { /* each item's own log says it */ };
+
+/** All the items, and nothing in the job's log: for a run that nobody started and that may find nothing to do. */
+export const quietRun = {
+    itemsOf: (enrolled: SavedItem[]) => enrolled,
+    start: nothing,
+    progress: (_current: number, _total: number) => { /* nobody waits for it */ },
+    complete: nothing,
+    error: (_message: string) => { /* its caller logs what it throws */ }
+};
+
 /** Which items a run takes and which log it writes: all of them and the job's own, or one item and that item's. */
 export function syncRun(type: 'albums' | 'playlists', only?: SavedItem) {
     if (!only)
@@ -16,13 +27,9 @@ export function syncRun(type: 'albums' | 'playlists', only?: SavedItem) {
             error: (message: string) => { errorSyncType(type, message) }
         };
 
-    const nothing = () => { /* the item's own log says it */ };
-
     return {
+        ...quietRun,
         itemsOf: (enrolled: SavedItem[]) => enrolled.filter(({ id }) => id === only.id),
-        start: nothing,
-        progress: nothing,
-        complete: nothing,
         error: (message: string) => {
             const { putLog, logError } = getNestedSyncLogsForType(type);
             logError(putLog(only.id, only.title), message);
