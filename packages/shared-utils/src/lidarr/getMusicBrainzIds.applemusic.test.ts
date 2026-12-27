@@ -75,7 +75,7 @@ describe('getMusicBrainzIds, for an album id that is an Apple Music album id', (
     afterEach(() => { rmSync(dir, { recursive: true, force: true }) });
 
     it.each([
-        ['names no release for an edition of the album itself', 'Sempiternal (Deluxe Edition)', 'Sempiternal', {}, { musicbrainz_release_id: null, musicbrainz_release_required: false }],
+        ['names its release for an edition of the album itself, which the setting may pin', 'Sempiternal (Deluxe Edition)', 'Sempiternal', { releaseId: 'rel-us', releaseRequired: false }, { musicbrainz_release_id: 'rel-us', musicbrainz_release_required: false }],
         // Filed in the original's group, as a remix single is: the album alone would fetch the original
         ['keeps and requires a release that is another recording than its album', 'Unleashed Beyond', 'Unleashed', { releaseId: 'rel-us', releaseRequired: true }, { musicbrainz_release_id: 'rel-us', musicbrainz_release_required: true }]
     ])("asks for the album's two addresses in the US storefront and for the first release linked to one, caches its album under the id, and %s", async (_case, title, groupTitle, release, cached) => {
@@ -229,7 +229,7 @@ describe('getMusicBrainzIds, for an album id that is an Apple Music album id', (
         expect(existsSync(join(dir, 'album_musicbrainz_misses.json'))).toBe(false);
     });
 
-    // As under a MusicBrainz release id: only Spotify's edition is one to pin
+    // As under a MusicBrainz release id: only the store's own edition is one to pin
     it("drops the name search's release once a recheck finds it is no longer another recording than its album", async () => {
         musicBrainzHolds([]);
         textSearchMock.mockResolvedValue({ status: 'found', releaseGroupId: 'rg-text', artistId: 'ar-2', releaseId: RELEASE, releaseRequired: true });
@@ -239,5 +239,18 @@ describe('getMusicBrainzIds, for an album id that is an Apple Music album id', (
         await recheckMusicBrainzRelease(APPLE_ALBUM);
 
         expect(links()).toEqual([expect.objectContaining({ spotify_album_id: APPLE_ALBUM, musicbrainz_release_group_id: 'rg-apple', musicbrainz_release_id: null, musicbrainz_release_required: false })]);
+    });
+
+    it("takes the release of an address MusicBrainz got after the album was cached without one, once that is two weeks old", async () => {
+        const cachedAgo = (days: number) => writeFileSync(join(dir, 'album_musicbrainz_links.json'), JSON.stringify([{ spotify_album_id: APPLE_ALBUM, musicbrainz_release_group_id: 'rg-text', musicbrainz_artist_id: 'ar-2', musicbrainz_release_id: null, musicbrainz_release_required: false, edition_asked: true, cached_at: Date.now() - days * 24 * 60 * 60 * 1000 }]));
+        musicBrainzHolds([onFile('us', ['rel-us'])]);
+
+        cachedAgo(13);
+        expect(await getMusicBrainzIds(APPLE_ALBUM, 'Artist', 'Album')).toMatchObject({ releaseGroupId: 'rg-text' });
+        expect(asked()).toEqual([]);
+
+        cachedAgo(15);
+        expect(await getMusicBrainzIds(APPLE_ALBUM, 'Artist', 'Album')).toMatchObject({ releaseGroupId: 'rg-apple', releaseId: 'rel-us' });
+        expect(links()).toEqual([expect.objectContaining({ musicbrainz_release_group_id: 'rg-apple', musicbrainz_release_id: 'rel-us' })]);
     });
 });

@@ -12,6 +12,8 @@ export type MusicBrainzAlbumCache = {
     musicbrainz_release_id?: string | null;
     // absent: cached before it was kept
     musicbrainz_release_required?: boolean;
+    // absent: cached before a store's edition was looked for by barcode, and kept for Apple Music
+    edition_asked?: true;
     cached_at: number; // Unix timestamp
 }
 
@@ -23,6 +25,9 @@ type MusicBrainzAlbumMiss = {
 // Long enough that a compilation MusicBrainz will never carry stops costing two
 // requests every night, short enough that a release added later is still found
 const MISS_TTL_MS = 14 * 24 * 60 * 60 * 1000;
+
+/** Whether what a lookup did not find still stands: a miss, or an album found without its store's release. */
+export const isRecentMiss = (cachedAt: number) => Date.now() - cachedAt < MISS_TTL_MS;
 
 export function getMusicBrainzCache() {
     //////////////////////////////////////
@@ -44,7 +49,7 @@ export function getMusicBrainzCache() {
     const hasRecentMiss = (spotifyAlbumId: string) => {
         const miss = misses.find(item => item.spotify_album_id === spotifyAlbumId)
 
-        return !!miss && Date.now() - miss.cached_at < MISS_TTL_MS
+        return !!miss && isRecentMiss(miss.cached_at)
     }
 
     const addMiss = (spotifyAlbumId: string) => {

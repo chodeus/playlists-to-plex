@@ -182,7 +182,7 @@ export async function getSpotifyData(api: SpotifyApi, id: string, simplified: bo
 const MAX_RETRIES = 3;
 
 // The SDK's 429 is a plain Error with this whole message; other errors carry the response body, so match no substring
-function isRateLimitError(error: any) {
+export function isRateLimitError(error: any) {
     return error?.status === 429 ||
         error?.statusCode === 429 ||
         error?.message === 'The app has exceeded its rate limits.';

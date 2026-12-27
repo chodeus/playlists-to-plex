@@ -7,6 +7,8 @@ export type MusicBrainzReleaseSearchResponse = {
         score: number;
         title: string;
         status?: string;
+        'track-count'?: number;
+        media?: { format?: string }[];
         'artist-credit': {
             name: string;
             joinphrase?: string;

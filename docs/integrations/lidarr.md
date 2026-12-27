@@ -39,7 +39,7 @@ Go to **Settings → Lidarr**, turn on **Send missing albums to Lidarr**, and fi
 | Quality profile | Picked from the profiles in your Lidarr |
 | Metadata profile | Picked from the profiles in your Lidarr |
 | Run with the nightly sync | Sends missing albums each night, and with **Sync now** |
-| Only accept Spotify's edition | Leave this off unless your downloads come from the same source as Spotify's edition |
+| Only accept the playlist's edition | Leave this off unless your downloads carry the same edition as Spotify or Apple Music |
 
 **Test connection** checks the address and the API key. The profile lists fill once Lidarr answers.
 

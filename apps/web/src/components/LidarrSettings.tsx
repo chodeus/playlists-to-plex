@@ -10,10 +10,10 @@ import IntegrationForm from "./IntegrationForm";
 const shrink = { shrink: true };
 
 const EDITION = [
-    'Selects the release that Spotify has, and stops Lidarr importing any other edition. SLSKD, Deezer and Tidal often carry another edition, which Lidarr then refuses with “Album release not requested”. An album whose Spotify release Lidarr does not list comes in any edition.',
-    'While this is off, an album that was pinned to Spotify’s edition earlier is freed when it is next sent, once Lidarr reports that it has no files. Another release that you picked by hand in Lidarr stays pinned.',
+    'Selects the release that Spotify or Apple Music has, and stops Lidarr importing any other edition. SLSKD, Deezer and Tidal often carry another edition, which Lidarr then refuses with “Album release not requested”. An album comes in any edition when that release cannot be found in MusicBrainz or Lidarr.',
+    'While this is off, an album that was pinned to the playlist’s edition earlier is freed when it is next sent, once Lidarr reports that it has no files. Another release that you picked by hand in Lidarr stays pinned.',
     'A different recording, such as a remix that MusicBrainz files under the original single, is always pinned. While Lidarr cannot pin it, it is not searched, and Not in MusicBrainz lists it with what to do.',
-    'Lidarr holds one release per album. Once it is pinned to a different recording, other Spotify albums of that album are not searched, and are listed there too.'
+    'Lidarr holds one release per album. Once it is pinned to a different recording, other releases of that album are not searched, and are listed there too.'
 ];
 
 function ProfileField({ profiles, missing, value, ...field }: TextFieldProps & { readonly profiles?: LidarrProfile[]; readonly missing: string; readonly value: number }) {
@@ -48,7 +48,7 @@ export default function LidarrSettings() {
                 </Box>
                 <Choice name="Run with the nightly sync" about="Sync now runs it too. When this is off, start it with Run under Sync." checked={settings.auto_sync} onChange={onField('auto_sync')} />
                 <Box>
-                    <Choice name="Only accept Spotify's edition" about="Leave this off unless your downloads come from the same source as Spotify's edition." checked={!!settings.pin_spotify_release} onChange={onField('pin_spotify_release')} />
+                    <Choice name="Only accept the playlist's edition" about="Leave this off unless your downloads carry the same edition as Spotify or Apple Music." checked={!!settings.pin_spotify_release} onChange={onField('pin_spotify_release')} />
                     <Box sx={{ pl: 4 }}>
                         <Details summary="How this works">
                             {EDITION.map(text => <Typography key={text} variant="body2" color="textSecondary" sx={{ mt: 1 }}>{text}</Typography>)}

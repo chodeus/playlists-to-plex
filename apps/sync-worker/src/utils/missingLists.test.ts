@@ -179,11 +179,8 @@ describe('mergeMissingLists', () => {
         expect(mergeMissingLists([APPLE_ALBUM, SPOTIFY_ID].map(id => lists({ lidarr: [album('One', id)] }))).lidarr).toStrictEqual([album('One', SPOTIFY_ID)]);
     });
 
-    it.each([
-        ['before', [APPLE_ALBUM, RELEASE_MBID], { ...album('One', APPLE_ALBUM), musicbrainz_release_id: RELEASE_MBID }],
-        ['after', [RELEASE_MBID, APPLE_ALBUM], album('One', RELEASE_MBID)]
-    ])('lists an album once, with the release a ListenBrainz playlist lists it by, when an Apple Music playlist lists it %s that one', (_order, ids, expected) => {
-        expect(mergeMissingLists(ids.map(id => lists({ lidarr: [album('One', id)] }))).lidarr).toStrictEqual([expected]);
+    it.each([['before', [APPLE_ALBUM, RELEASE_MBID]], ['after', [RELEASE_MBID, APPLE_ALBUM]]])('lists an album once under its Apple Music id, with the release a ListenBrainz playlist lists it by, when an Apple Music playlist lists it %s that one', (_order, ids) => {
+        expect(mergeMissingLists(ids.map(id => lists({ lidarr: [album('One', id)] }))).lidarr).toStrictEqual([{ ...album('One', APPLE_ALBUM), musicbrainz_release_id: RELEASE_MBID }]);
     });
 
     describe('an Apple Music album that its playlist lists under two artists', () => {
@@ -193,6 +190,12 @@ describe('mergeMissingLists', () => {
             const merged = mergeMissingLists([lists({ lidarr: [first, second] }), lists({ lidarr: [{ ...second, spotify_album_id: RELEASE_MBID }] })]);
 
             expect(merged.lidarr).toStrictEqual([{ artist_name: 'First', album_name: 'Road Songs', spotify_album_id: APPLE_ALBUM, musicbrainz_release_id: RELEASE_MBID }]);
+        });
+
+        it('leaves the list for its Spotify id under the first of them, and a ListenBrainz release under the second stays', () => {
+            const merged = mergeMissingLists([lists({ lidarr: [first, second] }), lists({ lidarr: [{ ...first, spotify_album_id: SPOTIFY_ID }] }), lists({ lidarr: [{ ...second, spotify_album_id: RELEASE_MBID }] })]);
+
+            expect(merged.lidarr.map(({ artist_name, spotify_album_id }) => [artist_name, spotify_album_id])).toEqual([['First', SPOTIFY_ID], ['Second', RELEASE_MBID]]);
         });
 
         it('leaves the list when a Spotify playlist lists the album under the second of them', () => {
