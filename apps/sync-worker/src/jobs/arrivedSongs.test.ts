@@ -337,7 +337,7 @@ describe('a message from Lidarr', { timeout: 30_000 }, () => {
         expect(plex.asked.filter(query => query.includes('midnight'))).not.toEqual([]);
     });
 
-    it('leaves a playlist whose interval has passed to the nightly run', async () => {
+    it('does not sync a playlist only because its interval has passed', async () => {
         const due = { synced_at: YESTERDAY - 30 * 24 * 60 * 60 * 1000 };
         write('playlists_sync_state.json', { rock: { ...due, missing: missing('Anthem') }, dance: { ...due, missing: missing('Midnight') } });
         await post(imported('Band', 'Anthem'));
