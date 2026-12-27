@@ -77,11 +77,11 @@ Without this, a playlist gets an imported song at the next nightly check. To get
 
 Two minutes after the last import, or every 15 minutes while imports keep coming, Playlists to Plex looks in Plex for the missing songs that the new albums may hold. It then syncs each playlist that misses one. While playlists, albums or accounts sync, it waits for that to end. Plex must have the album by then: under the same **Connect** page, a **Plex Media Server** connection makes Lidarr update the library at once.
 
-Lidarr sends the message, so it must be able to reach this app. Lidarr's own address or proxy makes no difference:
+Lidarr sends the message, so the **URL** must start with an address of this app that Lidarr can reach. Lidarr's own address or proxy makes no difference:
 
 - **Both on your network:** use this app's local address, even if you open one of them through a reverse proxy.
 - **Lidarr somewhere else,** such as a rented server: connect the two with a VPN, and use this app's address in the VPN.
-- **No VPN:** put this app behind a reverse proxy with https and a username and password (basic authentication), and fill in **Username** and **Password** in the webhook. Lidarr cannot get past a login page.
+- **No VPN:** put this app behind a reverse proxy with https and a username and password (basic authentication). Set the **URL** to `https://[PROXY-ADDRESS]/api/lidarr/imported`, and fill in **Username** and **Password** in the webhook. Lidarr cannot get past a login page.
 
 Do not open port 9030 to the internet: the app has no login of its own.
 
