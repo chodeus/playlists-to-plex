@@ -326,7 +326,7 @@ describe('syncLidarr with albums that are new to Lidarr', () => {
         expect(searches).toEqual([{ album: 'Onyx', selected, anyReleaseOk: !pin }]);
         expect(logged().map(({ album_name, status, error }) => ({ album_name, status, error }))).toEqual([
             { album_name: 'Onyx', status: 'success', error: message },
-            { album_name: 'Onyx (Deluxe)', status: 'success', error: 'Not searched: this run already searched another edition of this album, and Lidarr holds one release per album' }
+            { album_name: 'Onyx (Deluxe)', status: 'success', error: 'Not searched: this run already sent another edition of this album, and Lidarr holds one release per album' }
         ]);
     });
 

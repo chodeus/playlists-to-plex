@@ -9,7 +9,7 @@ import { updateSyncTypeProgress } from "../utils/updateSyncTypeProgress";
 
 // For the whole run: searches already in Lidarr's queue can hold its refreshes up for most of an hour
 const REFRESH_WAIT_MS = 60 * 60_000;
-const OTHER_EDITION_MESSAGE = 'Not searched: this run already searched another edition of this album, and Lidarr holds one release per album';
+const OTHER_EDITION_MESSAGE = 'Not searched: this run already sent another edition of this album, and Lidarr holds one release per album';
 
 /** An album looked up in MusicBrainz and Lidarr; its log is finished once it is sent. */
 export type ResolvedAlbum = { album: LidarrAlbumData; albumLog: LidarrSyncLog; lidarrAlbum: LidarrLookupResult; release: FoundRelease };

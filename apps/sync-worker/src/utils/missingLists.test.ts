@@ -192,7 +192,7 @@ describe('mergeMissingLists', () => {
             expect(merged.lidarr).toStrictEqual([{ artist_name: 'First', album_name: 'Road Songs', spotify_album_id: APPLE_ALBUM, musicbrainz_release_id: RELEASE_MBID }]);
         });
 
-        it('leaves the list for its Spotify id under the first of them, and not a ListenBrainz release under the second', () => {
+        it('leaves the list for its Spotify id under the first of them, and a ListenBrainz release under the second stays', () => {
             const merged = mergeMissingLists([lists({ lidarr: [first, second] }), lists({ lidarr: [{ ...first, spotify_album_id: SPOTIFY_ID }] }), lists({ lidarr: [{ ...second, spotify_album_id: RELEASE_MBID }] })]);
 
             expect(merged.lidarr.map(({ artist_name, spotify_album_id }) => [artist_name, spotify_album_id])).toEqual([['First', SPOTIFY_ID], ['Second', RELEASE_MBID]]);
