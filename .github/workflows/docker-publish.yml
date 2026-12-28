@@ -119,15 +119,30 @@ jobs:
       # Set only on the push to main that a release was cut from: docker-build then adds the X.Y.Z and X.Y tags.
       release_version: ${{ needs.stamp.outputs.version }}
 
+  # On the push to main that a release is cut from: brings the release back into nightly, which only ever gains commits.
+  # A clash, or a commit made by hand on main, leaves nightly as it is and a pull request open.
+  merge-back:
+    needs: [release, build]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # What release-backmerge.yml's job declares.
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    uses: chodeus/chodeus-ops/.github/workflows/release-backmerge.yml@5e7d89cfe0b3c424da3b2e0bc0fd3bb74e7a067d # main
+
   notify:
     if: always() && github.event_name != 'pull_request'
-    needs: [release, release-guard, stamp, build]
+    needs: [release, release-guard, stamp, build, merge-back]
     permissions: {}
     uses: chodeus/chodeus-ops/.github/workflows/notify-discord.yml@cbd544d21103cfe854c8e0ec717ee2be4f097ad7 # main
     with:
       event_type: build
       # release and release-guard are each skipped on some runs by design
       status: ${{ needs.build.result == 'success' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && 'success' || 'failure' }}
+      # Both empty, so the default ones, unless the merge-back stopped
+      title: ${{ needs.merge-back.outputs.stopped && '❌ The merge back into nightly stopped' }}
+      description: ${{ needs.merge-back.outputs.stopped }}
       # Names the jobs that failed: with a good build, that is another one
       needs: ${{ toJSON(needs) }}
       commit_sha: ${{ github.sha }}
