@@ -13,13 +13,15 @@ import { startSyncType } from './startSyncType';
 import { updateSyncTypeProgress } from './updateSyncTypeProgress';
 
 const WORKER_DIR = resolve(import.meta.dirname, '../..');
+// It maps the workspace packages to their source, as vitest.config.ts does here
+const TSCONFIG = resolve(WORKER_DIR, '../../tsconfig.json');
 
 let dir: string;
 const read = (file: string) => JSON.parse(readFileSync(join(dir, file), 'utf8'));
 
 /** Makes the change while a job in another process is in the middle of its own. */
 async function whileAnotherChanges(log: 'runs' | 'items', change: () => void) {
-    const other = spawn(join(WORKER_DIR, 'node_modules', '.bin', 'tsx'), [join(import.meta.dirname, 'testing', 'slowLogChange.ts'), log], { stdio: 'inherit' });
+    const other = spawn(join(WORKER_DIR, 'node_modules', '.bin', 'tsx'), ['--tsconfig', TSCONFIG, join(import.meta.dirname, 'testing', 'slowLogChange.ts'), log], { stdio: 'inherit' });
     const ended = once(other, 'exit');
     await vi.waitFor(() => { expect(existsSync(join(dir, 'changing'))).toBe(true) }, { timeout: 20_000, interval: 5 });
     writeFileSync(join(dir, 'asked'), '');

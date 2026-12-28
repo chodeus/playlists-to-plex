@@ -119,7 +119,7 @@ function acquire(name: string): (() => void) | undefined {
     const path = lockPath(name);
     const token = randomUUID();
 
-    // Twice at most: the second try follows a lock that was just released, or cleared because its holder died
+    // Twice at most: the second try follows a lock that was just released, or cleared as left behind
     for (let attempt = 0; attempt < 2; attempt++) {
         try {
             // wx fails when the file exists, so of two runs starting together only one creates it
