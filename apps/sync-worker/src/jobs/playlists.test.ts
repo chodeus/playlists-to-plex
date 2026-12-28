@@ -135,6 +135,25 @@ describe('syncPlaylists missing lists', () => {
         expect(readState().p2).toEqual(p2);
     });
 
+    it('goes on after what it synced when it was cut off', async () => {
+        enrol({ id: 'p1', interval: '7' }, { id: 'p2', interval: '7' });
+        let atCutOff = '';
+        loadSpotifyData.mockImplementation(async (uri: string) => {
+            if (uri.endsWith('p2'))
+                atCutOff = read('playlists_sync_state.json');
+
+            return spotifyData(uri);
+        });
+        await syncPlaylists(false);
+        writeFileSync(join(dir, 'playlists_sync_state.json'), atCutOff);
+        loadSpotifyData.mockClear();
+
+        await syncPlaylists(false);
+
+        expect(loadSpotifyData.mock.calls.map(([uri]) => uri)).toEqual(['spotify:playlist:p2']);
+        expect(spotifyList()).toEqual(['gone', 'fresh']);
+    });
+
     it('keeps the album of a song still missing for Lidarr when Spotify gives no albums, sync after sync', async () => {
         const [id, albumId] = [sp('gone'), sp('album')];
         const last = await missingListsFor([{ id, title: 'Gone', album: 'Album (Deluxe)', album_id: albumId, album_artist: 'Artist, Band', artists: ['Artist'] }]);

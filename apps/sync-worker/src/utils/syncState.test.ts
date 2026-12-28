@@ -103,6 +103,17 @@ describe('openSyncState', () => {
         expect(fileState().resynced.synced_at).toBeGreaterThan(NOW);
     });
 
+    it('saves each sync at once beside the stored ones, for a run that is cut off', () => {
+        writeState({ kept: syncedAgo(DAY), resynced: syncedAgo(DAY) });
+        const syncState = openSyncState(FILE);
+        syncState.record('resynced', lists(['new']), { songs: 3, found: 2 });
+        expect(readSyncState(FILE)).toEqual({ kept: syncedAgo(DAY), resynced: { synced_at: expect.any(Number), missing: lists(['new']), songs: 3, found: 2 } });
+        expect(syncState.notDueUntil('resynced', 1)).toBeUndefined();
+
+        syncState.record('first', lists(['b']));
+        expect(Object.keys(readSyncState(FILE))).toEqual(['kept', 'resynced', 'first']);
+    });
+
     it('drops an item no longer enrolled', () => {
         writeState({ removed: syncedAgo(DAY) });
         const syncState = openSyncState(FILE);

@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { runScript } from './runScript';
+import { JOBS } from './scheduledJobs';
 
 const WORKER_DIR = resolve(import.meta.dirname, '../..');
 
@@ -46,7 +47,8 @@ describe('runScript', () => {
 
     it('covers every script the scheduler runs', () => {
         const scheduler = readFileSync(join(WORKER_DIR, 'src', 'scheduler.ts'), 'utf8');
-        const names = [...scheduler.matchAll(/run(?:Script|Notify)\('([^']+)'\)/g)].map(match => match[1]);
+        const own = [...scheduler.matchAll(/runScript\('([^']+)'\)/g)].map(match => match[1] ?? '');
+        const names = [...Object.values(JOBS).flatMap(({ script, notify }) => [script, notify]), ...own];
         const { scripts } = JSON.parse(readFileSync(join(WORKER_DIR, 'package.json'), 'utf8')) as { scripts: Record<string, string> };
 
         expect(names).toEqual(['sync', 'notify', 'sync:lidarr', 'notify:lidarr', 'sync:slskd', 'notify:slskd', 'mqtt']);
