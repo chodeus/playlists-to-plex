@@ -149,15 +149,18 @@ function fakeLidarr(sent: Sent[], options: Options = {}) {
 describe('syncLidarr with albums that are new to Lidarr', () => {
     let dir: string;
 
+    const saveSettings = (pin: boolean) => {
+        writeFileSync(join(dir, 'lidarr.json'), JSON.stringify({ enabled: true, url: 'http://lidarr.test', root_folder_path: '/m', quality_profile_id: 1, metadata_profile_id: 1, auto_sync: true, pin_spotify_release: pin }));
+    };
     const logged = () => Object.values(JSON.parse(readFileSync(join(dir, 'lidarr_sync_log.json'), 'utf8')) as Record<string, { album_name: string; status: string; error?: string }>)
         .map(({ album_name, status, error }) => ({ album_name, status, error }));
 
     /** Runs the job for these albums, and returns how long it took. */
     async function sync(sent: Sent[]) {
-        const ids = sent.map((_, i) => `${i}aawyAB9vmqN3uQ7FjRGT`);
+        const ids = sent.map((_, i) => `${i}aawyAB9vmqN3uQ7FjRGTy`);
         writeFileSync(join(dir, 'missing_albums_lidarr.json'), JSON.stringify(sent.map(({ name }, i) => ({ artist_name: 'Artist', album_name: name, spotify_album_id: ids[i] }))));
         writeFileSync(join(dir, 'album_musicbrainz_links.json'), JSON.stringify(sent.map((item, i) => (
-            { spotify_album_id: ids[i], musicbrainz_release_group_id: groupOf(item), musicbrainz_artist_id: artistOf(item), musicbrainz_release_id: item.release ?? null, musicbrainz_release_required: !!item.required, cached_at: Date.now() }
+            { spotify_album_id: ids[i], musicbrainz_release_group_id: groupOf(item), musicbrainz_artist_id: artistOf(item), musicbrainz_release_id: item.release ?? null, musicbrainz_release_required: !!item.required, edition_asked: true, cached_at: Date.now() }
         ))));
 
         const state = { done: false };
@@ -180,7 +183,7 @@ describe('syncLidarr with albums that are new to Lidarr', () => {
         dir = mkdtempSync(join(tmpdir(), 'lidarr-send-'));
         process.env.STORAGE_DIR = dir;
         process.env.LIDARR_API_KEY = 'key';
-        writeFileSync(join(dir, 'lidarr.json'), JSON.stringify({ enabled: true, url: 'http://lidarr.test', root_folder_path: '/m', quality_profile_id: 1, metadata_profile_id: 1, auto_sync: true, pin_spotify_release: true }));
+        saveSettings(true);
         vi.spyOn(console, 'log').mockImplementation(() => { /* expected */ });
         vi.useFakeTimers();
     });
@@ -310,14 +313,32 @@ describe('syncLidarr with albums that are new to Lidarr', () => {
         expect([...albums.values()].map(({ title, monitored, anyReleaseOk }) => ({ title, monitored, anyReleaseOk }))).toEqual([{ title: 'Had', monitored: true, anyReleaseOk: false }, { title: 'New', monitored: true, anyReleaseOk: false }]);
     });
 
+    it.each([
+        ['pinned, as a second pin would have Lidarr refuse what the first search downloads', true, 'rel-standard', 'Album already monitored, the wanted release selected, search triggered'],
+        ['in any edition, as a second search would only repeat the first', false, 'rel-first', 'Album already monitored, search triggered']
+    ])('searches one of two editions of an album, %s', async (_case, pin, selected, message) => {
+        saveSettings(pin);
+        const sent = [{ name: 'Onyx', artist: 'ar', group: 'rg-onyx', release: 'rel-standard' }, { name: 'Onyx (Deluxe)', artist: 'ar', group: 'rg-onyx', release: 'rel-deluxe' }];
+        const { searches } = fakeLidarr(sent);
+
+        await sync(sent);
+
+        expect(searches).toEqual([{ album: 'Onyx', selected, anyReleaseOk: !pin }]);
+        expect(logged().map(({ album_name, status, error }) => ({ album_name, status, error }))).toEqual([
+            { album_name: 'Onyx', status: 'success', error: message },
+            { album_name: 'Onyx (Deluxe)', status: 'success', error: 'Not searched: this run already sent another edition of this album, and Lidarr holds one release per album' }
+        ]);
+    });
+
     // The original is first on the list; searched first, its download would no longer fit the remix's pin
-    it('pins a remix before the original of the same new album is searched', async () => {
-        const sent = [{ name: 'Cola', artist: 'ar', group: 'rg-cola' }, { name: 'Cola (Remix)', artist: 'ar', group: 'rg-cola', release: 'rel-remix', required: true }];
+    it('pins a remix before the original of the same new album is searched, and keeps the original listed', async () => {
+        const sent = [{ name: 'Cola', artist: 'ar', group: 'rg-cola', release: 'rel-original' }, { name: 'Cola (Remix)', artist: 'ar', group: 'rg-cola', release: 'rel-remix', required: true }];
         const { searches } = fakeLidarr(sent);
 
         await sync(sent);
 
         expect(searches.map(({ selected, anyReleaseOk }) => ({ selected, anyReleaseOk }))).toEqual([{ selected: 'rel-remix', anyReleaseOk: false }]);
         expect(logged().map(({ album_name, status }) => ({ album_name, status }))).toEqual([{ album_name: 'Cola (Remix)', status: 'success' }, { album_name: 'Cola', status: 'error' }]);
+        expect(Object.values(JSON.parse(readFileSync(join(dir, 'lidarr_unmapped_albums.json'), 'utf8')))).toMatchObject([{ album_name: 'Cola', stage: 'shared_album', held_release: 'Single (rel-remix)' }]);
     });
 });

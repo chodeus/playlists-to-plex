@@ -4,7 +4,7 @@ import { MusicBrainzLookup } from '@spotify-to-plex/shared-types/musicbrainz/Mus
 import { albumBaseTitle } from '../music/albumBaseTitle';
 import { needsThisRelease, sameBaseTitle } from '../music/isOtherRecording';
 import { musicBrainzGet } from './utils/musicBrainzGet';
-import { validateMusicBrainzMatch } from './validateMusicBrainzMatch';
+import { creditedNames, validateMusicBrainzMatch } from './validateMusicBrainzMatch';
 
 // Enough candidates to get past a stronger-scoring wrong answer. The right
 // release group is regularly not the top hit: searching "Billy Idol New Wave
@@ -58,13 +58,10 @@ async function searchReleases(query: string): Promise<Candidate[]> {
 }
 
 function isAlbum(candidate: Candidate, artistName: string, albumName: string) {
-    const credits = candidate.credits ?? [];
-    if (!candidate.releaseGroupId || !credits[0]?.artist?.id)
+    if (!candidate.releaseGroupId || !candidate.credits?.[0]?.artist?.id)
         return false;
 
-    const mbArtistNames = credits.flatMap(credit => [credit.name, credit.artist?.name]).filter(name => !!name);
-
-    return validateMusicBrainzMatch(artistName, albumName, mbArtistNames, candidate.title || '', candidate.secondaryTypes ?? []);
+    return validateMusicBrainzMatch(artistName, albumName, creditedNames(candidate.credits), candidate.title || '', candidate.secondaryTypes ?? []);
 }
 
 /** The best candidate that is the album and its rank: an exact title before a near one, then an Official release; 0 is an exact group or Official release. */

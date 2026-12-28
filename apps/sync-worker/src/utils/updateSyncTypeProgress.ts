@@ -1,19 +1,6 @@
 import { SyncType } from "@spotify-to-plex/shared-types/common/sync";
-import { getSyncTypeLogs } from "./getSyncTypeLogs";
-import { saveSyncTypeLogs } from "./saveSyncTypeLogs";
+import { changeSyncType } from "./changeSyncType";
 
 export function updateSyncTypeProgress(type: SyncType, current: number, total: number) {
-    const logs = getSyncTypeLogs();
-
-    if (logs[type]) {
-        logs[type] = {
-            ...logs[type],
-            progress: {
-                current,
-                total
-            }
-        };
-    }
-
-    saveSyncTypeLogs(logs);
+    changeSyncType(type, run => run && { ...run, progress: { current, total } });
 }

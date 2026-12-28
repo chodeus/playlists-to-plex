@@ -39,7 +39,7 @@ Go to **Settings → Lidarr**, turn on **Send missing albums to Lidarr**, and fi
 | Quality profile | Picked from the profiles in your Lidarr |
 | Metadata profile | Picked from the profiles in your Lidarr |
 | Run with the nightly sync | Sends missing albums each night, and with **Sync now** |
-| Only accept Spotify's edition | Leave this off unless your downloads come from the same source as Spotify's edition |
+| Only accept the playlist's edition | Leave this off unless your downloads carry the same edition as Spotify or Apple Music |
 
 **Test connection** checks the address and the API key. The profile lists fill once Lidarr answers.
 
@@ -65,6 +65,25 @@ Trigger manually with a POST request:
 ```
 curl -X POST http://[IP-ADDRESS]:9030/api/sync/lidarr
 ```
+
+### Sync a Playlist Soon After an Import
+
+Without this, a playlist gets an imported song at the next nightly check. To get it within minutes, let Lidarr report its imports:
+
+1. In Lidarr, go to **Settings → Connect**, click **+** and pick **Webhook**.
+2. Tick only **On Release Import** and **On Upgrade**.
+3. Set **URL** to `http://[IP-ADDRESS]:9030/api/lidarr/imported` and leave **Method** on **POST**.
+4. Click **Test**, then **Save**.
+
+Two minutes after the last import, or every 15 minutes while imports keep coming, Playlists to Plex looks in Plex for the missing songs that the new albums may hold. It then syncs each playlist that misses one. While playlists, albums or accounts sync, it waits for that to end. Plex must have the album by then: under the same **Connect** page, a **Plex Media Server** connection makes Lidarr update the library at once.
+
+Lidarr sends the message, so the **URL** must start with an address of this app that Lidarr can reach. Lidarr's own address or proxy makes no difference:
+
+- **Both on your network:** use this app's local address, even if you open one of them through a reverse proxy.
+- **Lidarr somewhere else,** such as a rented server: connect the two with a VPN, and use this app's address in the VPN.
+- **No VPN:** put this app behind a reverse proxy with https and a username and password (basic authentication). Set the **URL** to `https://[PROXY-ADDRESS]/api/lidarr/imported`, and fill in **Username** and **Password** in the webhook. Lidarr cannot get past a login page.
+
+Do not open port 9030 to the internet: the app has no login of its own.
 
 ---
 

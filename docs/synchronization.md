@@ -34,6 +34,10 @@ All times are based on your configured timezone (`TZ` environment variable) or U
 
 For example, if you set a playlist to sync every 7 days, the scheduler checks daily but only syncs that specific playlist once a week.
 
+A missing song usually does not wait for that day. The daily check also looks in Plex for each playlist's missing songs, by title and artist. When it finds one, that playlist syncs the same night. With [a message from Lidarr](integrations/lidarr#sync-a-playlist-soon-after-an-import), it syncs minutes after the import.
+
+If the container stops during one of these runs, for a backup say, the main sync or the Lidarr sync runs again five minutes after the container starts. It does so once. The main sync then leaves out what synced already, except items with an interval of 0 days, such as those from **Recently played**, and playlists whose last sync missed a song that Plex now has. An SLSKD run waits for its next night, so that no song downloads twice.
+
 ---
 
 ## What Happens During Synchronization
@@ -80,6 +84,8 @@ The synchronization scheduler is automatically enabled when you start the contai
 
 Click **Sync now** at the top of any page to run the syncs above now, one after another, whatever each playlist's interval. Lidarr and SLSKD take part only when their automatic synchronization is on. The **Sync** page shows how each of them last went, and can run just one. Each playlist and album on automatic sync also shows how many of its songs the last sync found in Plex. After an update from a version without these counts, they appear with the next sync.
 
+To sync just one playlist or album, open its **…** menu on the **Playlists** page and click **Sync now**. An item without **Keep it in sync** does not have this choice.
+
 From a script, send a POST request to one of these API endpoints:
 
 | Endpoint | Description |
@@ -90,6 +96,7 @@ From a script, send a POST request to one of these API endpoints:
 | `/api/sync/lidarr` | Sync missing albums to Lidarr |
 | `/api/sync/slskd` | Search and download missing tracks via SLSKD |
 | `/api/sync/mqtt` | Publish categorized items to MQTT |
+| `/api/saved-items/sync?id=[ID]` | Sync one playlist or album. `[ID]` is its `id` in `/api/saved-items` |
 
 Example:
 ```

@@ -166,8 +166,8 @@ describe('getMusicBrainzIds', () => {
         expect(links()).toEqual([expect.objectContaining({ musicbrainz_release_id: 'rel-remix', musicbrainz_release_required: true })]);
     });
 
-    it('serves a cached "no release" without asking MusicBrainz', async () => {
-        cacheHolds({ musicbrainz_release_id: null });
+    it('serves a recently cached "no release" without asking MusicBrainz', async () => {
+        cacheHolds({ musicbrainz_release_id: null, edition_asked: true, cached_at: Date.now() });
 
         expect(await getMusicBrainzIds(SPOTIFY_ALBUM)).toEqual({ status: 'found', releaseGroupId: 'rg-cached', artistId: 'ar-cached', releaseId: undefined, releaseRequired: false });
         expect(getMock).not.toHaveBeenCalled();

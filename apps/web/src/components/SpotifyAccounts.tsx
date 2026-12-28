@@ -3,6 +3,7 @@ import type { GetSpotifyUserResponse } from "@/pages/api/spotify/users";
 import { Add } from "@mui/icons-material";
 import { Alert, Box, Button, CircularProgress, Divider, Typography } from "@mui/material";
 import { Fragment } from "react";
+import OldSignInAddress from "./OldSignInAddress";
 import SpotifyAccount from "./SpotifyAccount";
 
 /** The connected Spotify accounts, and the button that connects one. */
@@ -26,6 +27,7 @@ export default function SpotifyAccounts({ onAdded }: { readonly onAdded: () => v
                 </Fragment>
             ))}
             <Divider />
+            <OldSignInAddress />
             <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '12px 20px' }}>
                 <Button component="a" href="/api/spotify/login" startIcon={<Add />}>{users.length > 0 ? 'Connect another account' : 'Connect an account'}</Button>
                 {users.length > 0 && <Typography variant="body2" sx={{ flex: '1 1 320px', color: 'text.secondary' }}>

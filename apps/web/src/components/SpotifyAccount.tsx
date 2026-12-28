@@ -1,10 +1,11 @@
 import { errorBoundary } from "@/helpers/errors/errorBoundary";
+import { signInEnd } from "@/helpers/signInEnd";
 import type { GetSpotifyUserResponse } from "@/pages/api/spotify/users";
 import { addsRecentlyPlayed } from "@spotify-to-plex/shared-utils/spotify/addsRecentlyPlayed";
-import { Box, Button, Typography } from "@mui/material";
+import { Alert, Box, Button, Link, Typography } from "@mui/material";
 import axios from "axios";
 import { enqueueSnackbar } from "notistack";
-import { useCallback, useState } from "react";
+import { Fragment, useCallback, useState } from "react";
 import AccountSettingsDialog from "./AccountSettingsDialog";
 import ChooseItemsDialog from "./ChooseItemsDialog";
 import { confirm } from "./ConfirmProvider/ConfirmProvider";
@@ -16,6 +17,8 @@ type Props = {
     /** A playlist or album was added from it */
     readonly onAdded: () => void
 }
+
+const CONNECT = '/api/spotify/login';
 
 /** One connected Spotify account: how it is set up, and what can be done with it. */
 export default function SpotifyAccount({ user, onChanged, onAdded }: Props) {
@@ -46,11 +49,13 @@ export default function SpotifyAccount({ user, onChanged, onAdded }: Props) {
         });
     }, [id, name, onChanged, plexUser]);
 
+    const signIn = signInEnd(user, Date.now());
     const facts = [
         ['Recently played', addsRecentlyPlayed(user) ? 'Added each night' : 'Not added'],
         ['Group for new playlists', user.label || 'None'],
-        ['Plex user', plexUser?.title ?? 'Plex owner']
-    ];
+        ['Plex user', plexUser?.title ?? 'Plex owner'],
+        ['Sign-in ends', signIn.date ?? <Fragment key="unknown">Not known. <Link href={CONNECT}>Connect again</Link>, or enter the day in Sync settings.</Fragment>]
+    ] as const;
 
     return (
         <Box component="section">
@@ -71,6 +76,9 @@ export default function SpotifyAccount({ user, onChanged, onAdded }: Props) {
                     </Box>
                 ))}
             </Box>
+            {!!signIn.warning && <Alert severity={signIn.ended ? 'error' : 'warning'} sx={{ mt: 2 }} action={<Button href={CONNECT} color="inherit" size="small">Connect again</Button>}>
+                {signIn.warning}
+            </Alert>}
             {open === 'settings' && <AccountSettingsDialog user={user} onClose={onClose} onSaved={onSaved} />}
             {(open === 'playlists' || open === 'albums') && <ChooseItemsDialog user={user} type={open} onClose={onClose} onAdded={onAdded} />}
         </Box>

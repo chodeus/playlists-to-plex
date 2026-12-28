@@ -12,12 +12,14 @@ import { clearSyncTypeLogs } from "../utils/clearSyncTypeLogs";
 import { completeSyncType } from "../utils/completeSyncType";
 import { errorSyncType } from "../utils/errorSyncType";
 import { updateSyncTypeProgress } from "../utils/updateSyncTypeProgress";
+import { getMusicBrainzCache } from "@spotify-to-plex/shared-utils/cache/getMusicBrainzCache";
 import { getMusicBrainzIds } from "@spotify-to-plex/shared-utils/lidarr/getMusicBrainzIds";
 import { musicBrainzDownForMs } from "@spotify-to-plex/shared-utils/lidarr/utils/musicBrainzGet";
 import { lookupLidarrAlbum } from "@spotify-to-plex/shared-utils/lidarr/lookupLidarrAlbum";
 import { listedUnmapped, pruneUnmapped, readUnmappedAlbums, recordAwaitingLidarr, recordUnmapped, updateUnmappedAlbums } from "@spotify-to-plex/shared-utils/lidarr/unmappedAlbums";
 import { runExclusive } from "@spotify-to-plex/shared-utils/utils/syncLock";
 import { mergeAlbums } from "../utils/missingLists";
+import { addMissingAlbums } from "../utils/addMissingAlbums";
 import { sendToLidarr, type ResolvedAlbum } from "./sendToLidarr";
 
 // Outage waits per run, never reset: an album answered from the cache says nothing about MusicBrainz
@@ -32,7 +34,8 @@ function musicBrainzLookup() {
         const ids = await lookUp();
         // A search refused outright (403) is "unavailable" too, with no outage to wait out
         const wait = musicBrainzDownForMs();
-        if (ids.status !== 'unavailable' || wait === 0 || waits >= MAX_OUTAGE_WAITS_PER_RUN)
+        const unanswered = ids.status === 'unavailable' || (ids.status === 'found' && ids.unconfirmed);
+        if (!unanswered || wait === 0 || waits >= MAX_OUTAGE_WAITS_PER_RUN)
             return ids;
 
         waits++;
@@ -43,6 +46,13 @@ function musicBrainzLookup() {
 
         return lookUp();
     };
+}
+
+/** Albums MusicBrainz has not placed yet first: rechecks of the others can use up the run's waits while it is busy. */
+function newFirst(albums: LidarrAlbumData[]) {
+    const known = new Set(getMusicBrainzCache().all.map(entry => entry.spotify_album_id));
+
+    return [...albums].sort((a, b) => Number(known.has(a.spotify_album_id)) - Number(known.has(b.spotify_album_id)));
 }
 
 export async function syncLidarr() {
@@ -77,6 +87,11 @@ async function runLidarr() {
 
             return;
         }
+
+        // Without them the run still sends the albums it has
+        await addMissingAlbums().catch((e: unknown) => {
+            console.error(`Could not list the albums of songs that came without one: ${describeHttpError(e)}`);
+        });
 
         // Read albums and tracks to sync from both files
         const albumsPath = join(getStorageDir(), 'missing_albums_lidarr.json');
@@ -136,11 +151,7 @@ async function runLidarr() {
         const toSend: ResolvedAlbum[] = [];
         const lookUpMusicBrainz = musicBrainzLookup();
 
-        for (let i = 0; i < albums.length; i++) {
-            const album = albums[i];
-            if (!album)
-                continue;
-
+        for (const [i, album] of newFirst(albums).entries()) {
             // Update progress
             updateSyncTypeProgress('lidarr', i + 1, albums.length);
 
@@ -227,6 +238,9 @@ async function runLidarr() {
                 setTimeout(resolve, 1000); // Increased from 500ms to 1000ms for MusicBrainz rate limit
             });
         }
+
+        // The lists' own order: of two editions of an album, each run keeps the same one
+        toSend.sort((a, b) => albums.indexOf(a.album) - albums.indexOf(b.album));
 
         // STEP 3 once all are looked up: a new artist's first add must name every album of it this run sends
         for (const albumLog of await sendToLidarr(toSend, settings, apiKey))

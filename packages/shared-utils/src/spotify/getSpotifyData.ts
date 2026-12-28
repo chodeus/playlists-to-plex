@@ -182,7 +182,7 @@ export async function getSpotifyData(api: SpotifyApi, id: string, simplified: bo
 const MAX_RETRIES = 3;
 
 // The SDK's 429 is a plain Error with this whole message; other errors carry the response body, so match no substring
-function isRateLimitError(error: any) {
+export function isRateLimitError(error: any) {
     return error?.status === 429 ||
         error?.statusCode === 429 ||
         error?.message === 'The app has exceeded its rate limits.';
@@ -226,7 +226,7 @@ type EnrichableTrack = {
 };
 
 /** Puts Spotify's album and ISRC on the tracks in the list, and its duration on one that has none. A track that Spotify does not give keeps the scraper's data. */
-async function enrichTracks(api: SpotifyApi, tracks: GetSpotifyPlaylist['tracks'], waitOutLimit: boolean) {
+export async function enrichTracks(api: SpotifyApi, tracks: GetSpotifyPlaylist['tracks'], waitOutLimit: boolean) {
     // Use Spotify's batch API: up to 50 tracks per request
     const BATCH_SIZE = 50;
     // ~350ms delay = ~171 requests/minute (under the ~180 req/min limit with safety margin)

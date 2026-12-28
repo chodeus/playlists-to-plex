@@ -168,7 +168,7 @@ function releaseChange(album: LidarrAlbum, release: SpotifyRelease): ReleaseChan
 }
 
 /**
- * Select Spotify's release and stop Lidarr importing any other release in its place.
+ * Select the store's release and stop Lidarr importing any other release in its place.
  * Only while the album has no files: switching a release drops Lidarr's links to the files it has.
  */
 function pinToRelease(album: LidarrAlbum, releaseId: string): ReleaseChange {
@@ -176,7 +176,7 @@ function pinToRelease(album: LidarrAlbum, releaseId: string): ReleaseChange {
         return {};
 
     if (!(album.releases ?? []).some(release => release.foreignReleaseId === releaseId))
-        return { note: "Spotify's release is not in Lidarr's list" };
+        return { note: "the playlist's edition is not in Lidarr's list" };
 
     return selectRelease(album, releaseId);
 }
@@ -197,7 +197,7 @@ function selectRelease(album: LidarrAlbum, releaseId: string): ReleaseChange {
     };
 }
 
-/** With pinning off, lets an empty album pinned to Spotify's release import any edition again. */
+/** With pinning off, lets an empty album pinned to the store's release import any edition again. */
 function unpinFromRelease(album: LidarrAlbum, releaseId: string): ReleaseChange {
     if (album.anyReleaseOk !== false || album.statistics?.trackFileCount !== 0)
         return {};
@@ -207,5 +207,5 @@ function unpinFromRelease(album: LidarrAlbum, releaseId: string): ReleaseChange 
     if (selected.length !== 1 || selected[0]?.foreignReleaseId !== releaseId)
         return {};
 
-    return { change: { anyReleaseOk: true }, note: "Spotify's release unpinned" };
+    return { change: { anyReleaseOk: true }, note: "the playlist's edition unpinned" };
 }

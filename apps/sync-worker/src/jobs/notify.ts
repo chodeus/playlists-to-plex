@@ -6,22 +6,12 @@ import type { SlskdSyncLog } from '@spotify-to-plex/shared-types/slskd/SlskdSync
 import type { SavedItem } from '@spotify-to-plex/shared-types/spotify/SavedItem';
 import { discordText, sendDiscord } from '@spotify-to-plex/shared-utils/notifications/discord';
 import { openProblems, problemLines, type Problem } from '@spotify-to-plex/shared-utils/sync/openProblems';
+import { markCutShort } from '@spotify-to-plex/shared-utils/sync/syncProblem';
 import { isSyncRunning } from '@spotify-to-plex/shared-utils/utils/syncLock';
 
 const MOST_LINES = 10;
 
 const isOf = (parts: SyncType[], key: string) => parts.some(part => key.startsWith(`${part}:`));
-
-/** A run that is not marked as ended although nothing runs any more was cut short, when memory ran out say. */
-function markCutShort(runs: SyncTypeLogCollection | null, parts: SyncType[]) {
-    const cutShort = parts.flatMap(type => {
-        const run = runs?.[type];
-
-        return run?.status === 'running' ? [[type, { ...run, status: 'error', error: 'The run did not finish.' }]] : [];
-    });
-
-    return { ...runs, ...Object.fromEntries(cutShort) } as SyncTypeLogCollection;
-}
 
 /** Keeps what was told of a run that failed as a whole: it did not get to its items, so none of them is known to be solved. */
 async function remember(parts: SyncType[], problems: Problem[], untold: Problem[] = []) {
@@ -70,7 +60,7 @@ export async function notify(justRan: SyncType[]) {
     ]);
     // Someone may have started one of them by hand meanwhile
     const parts = justRan.filter(part => !isSyncRunning(part));
-    const problems = openProblems({ runs: markCutShort(runs, parts), items, savedItems: savedItems ?? [], lidarr, slskd }).filter(({ key }) => isOf(parts, key));
+    const problems = openProblems({ runs: markCutShort(runs, isSyncRunning), items, savedItems: savedItems ?? [], lidarr, slskd }).filter(({ key }) => isOf(parts, key));
     const fresh = problems.filter(({ key }) => !told?.includes(key));
     // Before the message: what is solved is forgotten also when Discord does not get it
     await remember(parts, problems, fresh);

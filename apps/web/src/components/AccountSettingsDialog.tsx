@@ -1,4 +1,5 @@
 import { errorBoundary } from "@/helpers/errors/errorBoundary";
+import { fromDay, toDay } from "@/helpers/signInEnd";
 import type { GetPlexHomeUsersResponse } from "@/pages/api/plex/home-users";
 import type { GetSpotifyUserResponse } from "@/pages/api/spotify/users";
 import { addsRecentlyPlayed } from "@spotify-to-plex/shared-utils/spotify/addsRecentlyPlayed";
@@ -16,9 +17,12 @@ type Props = {
 }
 
 export default function AccountSettingsDialog({ user, onClose, onSaved }: Props) {
-    const { id, name, label = '', plex_home_user: savedUser } = user;
+    const { id, name, label = '', plex_home_user: savedUser, connected_at: connectedAt } = user;
     const [recent, setRecent] = useState(() => addsRecentlyPlayed(user));
     const [group, setGroup] = useState(label);
+    const [day, setDay] = useState(() => toDay(connectedAt));
+    // The account can be connected again while this is open
+    const [openedDay] = useState(day);
     // '' is the Plex owner's account
     const [plexUser, setPlexUser] = useState(savedUser?.uuid ?? '');
     const [homeUsers, setHomeUsers] = useState<GetPlexHomeUsersResponse>();
@@ -27,6 +31,7 @@ export default function AccountSettingsDialog({ user, onClose, onSaved }: Props)
 
     const onRecentChange = useCallback((e: ChangeEvent<HTMLInputElement>) => setRecent(e.target.checked), []);
     const onGroupChange = useCallback((e: ChangeEvent<HTMLInputElement>) => setGroup(e.target.value), []);
+    const onDayChange = useCallback((e: ChangeEvent<HTMLInputElement>) => setDay(e.target.value), []);
     const onPlexUserChange = useCallback((e: ChangeEvent<HTMLInputElement>) => setPlexUser(e.target.value), []);
 
     useEffect(() => {
@@ -51,13 +56,14 @@ export default function AccountSettingsDialog({ user, onClose, onSaved }: Props)
                 sync: recent,
                 recent_context: recent,
                 label: group.trim(),
+                ...(openedDay === day ? {} : { connected_at: fromDay(day) }),
                 // Only when changed: checking it needs plex.tv, which must not block saving the rest
                 ...((savedUser?.uuid ?? '') === plexUser ? {} : { plex_home_user: plexUser || null })
             });
             enqueueSnackbar('Changes saved');
             onSaved();
         }, () => setSaving(false));
-    }, [group, id, onSaved, plexUser, recent, savedUser]);
+    }, [day, group, id, onSaved, openedDay, plexUser, recent, savedUser]);
 
     const others = homeUsers?.filter(({ admin }) => !admin) ?? [];
 
@@ -87,6 +93,13 @@ export default function AccountSettingsDialog({ user, onClose, onSaved }: Props)
                             Playlists from this account are made for this Plex user. If you change it, the next sync makes new copies there, and the old ones stay. Users with a PIN cannot be picked.
                         </Typography>
                     </Box>
+                    <TextField
+                        type="date"
+                        label="Connected on (optional)"
+                        helperText="The day you last connected this account here, not the day you made the Spotify app. Spotify ends the sign-in 180 days later."
+                        value={day}
+                        onChange={onDayChange}
+                        slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: '2000-01-01', max: toDay(Date.now()) } }} />
                 </DialogContent>
                 <DialogActions sx={{ justifyContent: 'flex-start', px: 3, pb: 2.5 }}>
                     <Button type="submit" variant="contained" loading={saving}>Save</Button>

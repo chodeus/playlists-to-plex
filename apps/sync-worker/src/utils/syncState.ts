@@ -17,21 +17,27 @@ const SLACK_MS = DAY_MS / 2;
 /** One job's last completed sync of each saved item, plus the syncs made this run. */
 export function openSyncState(file: string) {
     const stored = readSyncState(file);
-    const synced = new Map<string, SyncState>();
+    const current = { ...stored };
 
     return {
         notDueUntil: (id: string, days: number) => notDueUntil(stored[id], days),
+        /** The songs that the item's last sync did not find in Plex. */
+        missingSongs: (id: string) => stored[id]?.missing.slskd ?? [],
         /** What each stored sync listed as missing. */
         lastLists: () => Object.values(stored).map(({ missing }) => missing),
         /** The ids of the missing tracks the stored syncs list. */
         // From slskd: its entries are tracks for either job, while spotify holds album ids for the albums job
         missingTrackIds: () => new Set(Object.values(stored).flatMap(({ missing }) => missing.slskd.map(track => track.spotify_id))),
-        record: (id: string, missing: MissingLists, counts?: SyncCounts) => { synced.set(id, { synced_at: Date.now(), missing, ...counts }) },
+        /** Saves an item's sync at once, so a run that is cut off keeps it. */
+        record(id: string, missing: MissingLists, counts?: SyncCounts) {
+            current[id] = { synced_at: Date.now(), missing, ...counts };
+            writeJsonFileAtomic(join(getStorageDir(), file), current, 2);
+        },
         /** Keeps each enrolled item's latest sync and returns their lists merged; undefined until one has synced. */
         // clean runs over the items not synced now too, so a change made since their sync reaches them
         settle(enrolled: { id: string }[], clean?: (missing: MissingLists) => MissingLists | undefined) {
             const kept = enrolled.flatMap(({ id }) => {
-                const entry = synced.get(id) ?? stored[id];
+                const entry = current[id];
                 if (!entry)
                     return [];
 
