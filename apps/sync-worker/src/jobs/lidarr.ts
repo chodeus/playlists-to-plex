@@ -22,29 +22,45 @@ import { mergeAlbums } from "../utils/missingLists";
 import { addMissingAlbums } from "../utils/addMissingAlbums";
 import { sendToLidarr, type ResolvedAlbum } from "./sendToLidarr";
 
-// Outage waits per run, never reset: an album answered from the cache says nothing about MusicBrainz
-const MAX_OUTAGE_WAITS_PER_RUN = 5;
+// Outage waits in a row. Only the album that waited, answered when it asks again, shows MusicBrainz
+// is back: an album answered from the cache says nothing about it
+const MAX_OUTAGE_WAITS_IN_A_ROW = 5;
+// And in all, so a MusicBrainz that comes and goes holds the job for about an hour at most
+const MAX_OUTAGE_WAITS_PER_RUN = 30;
 
-/** A run's MusicBrainz lookup: an album that meets an outage waits it out and asks once more, up to the run's cap. */
+type MusicBrainzIds = Awaited<ReturnType<typeof getMusicBrainzIds>>;
+
+const unanswered = (ids: MusicBrainzIds) => ids.status === 'unavailable' || (ids.status === 'found' && ids.unconfirmed);
+
+/** A run's MusicBrainz lookup: an album that meets an outage waits it out and asks once more, until five waits in a row go unanswered or the run has waited thirty times. */
 function musicBrainzLookup() {
     let waits = 0;
+    let waitsInAll = 0;
+    // A long list can meet several short outages in one run: each gets its own waits
+    const answeredAgain = () => {
+        waits = 0;
+    };
 
     return async (album: LidarrAlbumData, recheckMiss: boolean) => {
         const lookUp = () => getMusicBrainzIds(album.spotify_album_id, album.artist_name, album.album_name, { recheckMiss, otherReleaseId: album.musicbrainz_release_id });
         const ids = await lookUp();
         // A search refused outright (403) is "unavailable" too, with no outage to wait out
         const wait = musicBrainzDownForMs();
-        const unanswered = ids.status === 'unavailable' || (ids.status === 'found' && ids.unconfirmed);
-        if (!unanswered || wait === 0 || waits >= MAX_OUTAGE_WAITS_PER_RUN)
+        if (!unanswered(ids) || wait === 0 || waits >= MAX_OUTAGE_WAITS_IN_A_ROW || waitsInAll >= MAX_OUTAGE_WAITS_PER_RUN)
             return ids;
 
         waits++;
+        waitsInAll++;
         console.log(`MusicBrainz unavailable, asking again in ${Math.ceil(wait / 1000)}s: ${album.artist_name} - ${album.album_name}`);
         await new Promise(resolve => {
             setTimeout(resolve, wait);
         });
 
-        return lookUp();
+        const again = await lookUp();
+        if (!unanswered(again))
+            answeredAgain();
+
+        return again;
     };
 }
 
