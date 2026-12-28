@@ -19,9 +19,10 @@ reviews:
     # The default branch is always reviewed; this adds nightly, where the work lands
     base_branches:
       - "^nightly$"
-    # Skips the promotion of nightly to main and release-please's release PR: neither brings new work
+    # Skips the promotion of nightly to main, the merge back and release-please's release PR
     ignore_title_keywords:
       - "promote nightly"
+      - "merge main into nightly"
       - "chore(main): release"
 
   path_filters:
