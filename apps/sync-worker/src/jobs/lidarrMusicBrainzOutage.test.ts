@@ -162,6 +162,29 @@ describe('syncLidarr when MusicBrainz gives up on a lookup', () => {
         expect(waitsLogged(log)).toBe(7);
     });
 
+    it('does not take a waited album answered from the cache for MusicBrainz being back', async () => {
+        const ids = Array.from({ length: 7 }, (_, i) => `${i}aawyAB9vmqN3uQ7FjRGTy`);
+        writeFileSync(join(dir, 'missing_albums_lidarr.json'), JSON.stringify(ids.map((id, i) => (
+            { artist_name: 'Artist', album_name: `Album ${i}`, spotify_album_id: id }
+        ))));
+        getMock.mockImplementation(async () => { throw busy() });
+        const misses: { spotify_album_id: string; cached_at: number }[] = [];
+        // While each album waits, something else (a manual send) records that MusicBrainz has nothing for it
+        const log = vi.spyOn(console, 'log').mockImplementation((line: unknown) => {
+            const [, album] = /^MusicBrainz unavailable, asking again.*Album (\d)$/.exec(String(line)) ?? [];
+            if (album === undefined)
+                return;
+
+            misses.push({ spotify_album_id: ids[Number(album)] ?? '', cached_at: Date.now() });
+            writeFileSync(join(dir, 'album_musicbrainz_misses.json'), JSON.stringify(misses));
+        });
+
+        await finish(syncLidarrFresh());
+
+        expect(waitsLogged(log)).toBe(5);
+        expect(logged().map(entry => entry.error)).toEqual([...ids.slice(0, 5).map(() => 'No MusicBrainz entry found'), ...ids.slice(5).map(() => 'MusicBrainz unavailable, retrying next sync')]);
+    });
+
     it('stops waiting after thirty outages in one run', async () => {
         const ids = Array.from({ length: 32 }, (_, i) => `${String(i).padStart(2, '0')}awyAB9vmqN3uQ7FjRGTy`);
         const log = anOutagePerAlbum(ids);

@@ -14,7 +14,7 @@ import { errorSyncType } from "../utils/errorSyncType";
 import { updateSyncTypeProgress } from "../utils/updateSyncTypeProgress";
 import { getMusicBrainzCache } from "@spotify-to-plex/shared-utils/cache/getMusicBrainzCache";
 import { getMusicBrainzIds } from "@spotify-to-plex/shared-utils/lidarr/getMusicBrainzIds";
-import { musicBrainzDownForMs } from "@spotify-to-plex/shared-utils/lidarr/utils/musicBrainzGet";
+import { musicBrainzAnswers, musicBrainzDownForMs } from "@spotify-to-plex/shared-utils/lidarr/utils/musicBrainzGet";
 import { lookupLidarrAlbum } from "@spotify-to-plex/shared-utils/lidarr/lookupLidarrAlbum";
 import { listedUnmapped, pruneUnmapped, readUnmappedAlbums, recordAwaitingLidarr, recordUnmapped, updateUnmappedAlbums } from "@spotify-to-plex/shared-utils/lidarr/unmappedAlbums";
 import { runExclusive } from "@spotify-to-plex/shared-utils/utils/syncLock";
@@ -22,8 +22,8 @@ import { mergeAlbums } from "../utils/missingLists";
 import { addMissingAlbums } from "../utils/addMissingAlbums";
 import { sendToLidarr, type ResolvedAlbum } from "./sendToLidarr";
 
-// Outage waits in a row. Only the album that waited, answered when it asks again, shows MusicBrainz
-// is back: an album answered from the cache says nothing about it
+// Outage waits in a row. Only the album that waited, answered by MusicBrainz when it asks again,
+// shows MusicBrainz is back: an album answered from the cache says nothing about it
 const MAX_OUTAGE_WAITS_IN_A_ROW = 5;
 // And in all, so a MusicBrainz that comes and goes holds the job for about an hour at most
 const MAX_OUTAGE_WAITS_PER_RUN = 30;
@@ -56,8 +56,10 @@ function musicBrainzLookup() {
             setTimeout(resolve, wait);
         });
 
+        const answersBefore = musicBrainzAnswers();
         const again = await lookUp();
-        if (!unanswered(again))
+        // Answered meanwhile from the cache (a manual send filled it during the wait) is no sign either
+        if (!unanswered(again) && musicBrainzAnswers() > answersBefore)
             answeredAgain();
 
         return again;

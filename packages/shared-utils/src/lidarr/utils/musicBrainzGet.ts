@@ -28,6 +28,7 @@ let nextSlotAt = 0;
 let heldUntil = 0;
 let downUntil = 0;
 let downError: unknown;
+let answers = 0;
 
 /**
  * Wait for this request's turn. The slot is claimed synchronously, before any
@@ -74,7 +75,10 @@ export async function musicBrainzGet<T>(url: string) {
     // Paced inside the retry, so each retry takes its own slot
     for (let attempt = 0; ; attempt++) {
         try {
-            return await request<T>(url);
+            const response = await request<T>(url);
+            answers++;
+
+            return response;
         } catch (error) {
             if (attempt >= retriesFor(error))
                 throw giveUp(error);
@@ -82,6 +86,11 @@ export async function musicBrainzGet<T>(url: string) {
             await new Promise(resolve => { setTimeout(resolve, RETRY_DELAY_MS * 2 ** attempt) });
         }
     }
+}
+
+/** How many requests MusicBrainz has answered: a caller that sees it grow knows an answer came from MusicBrainz, not from a cache. */
+export function musicBrainzAnswers() {
+    return answers;
 }
 
 /** How much longer calls fail at once after a give-up, in ms; 0 when MusicBrainz is being asked again. */
