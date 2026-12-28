@@ -1,5 +1,26 @@
 # Changelog
 
+## [2.1.0](https://github.com/chodeus/playlists-to-plex/compare/v2.0.0...v2.1.0) (2026-12-28)
+
+
+### Features
+
+* **lidarr:** find an album's exact edition by its barcode, and pin Apple Music's too ([#193](https://github.com/chodeus/playlists-to-plex/issues/193)) ([00a3059](https://github.com/chodeus/playlists-to-plex/commit/00a30590a2d93d9f8ec27992fa228d7587825d43))
+* **lidarr:** sync a playlist minutes after Lidarr imports a song it misses ([#195](https://github.com/chodeus/playlists-to-plex/issues/195)) ([c3fea2b](https://github.com/chodeus/playlists-to-plex/commit/c3fea2b8bfe9b1111efe053c6cc8856a24ad3c27))
+* **spotify:** show when Spotify ends an account's sign-in, and offer to connect again ([#196](https://github.com/chodeus/playlists-to-plex/issues/196)) ([8e474d8](https://github.com/chodeus/playlists-to-plex/commit/8e474d8122087f07dbc02344f01617be56406b0a))
+* **sync:** a nightly sync that a restart cuts off runs again five minutes later ([#197](https://github.com/chodeus/playlists-to-plex/issues/197)) ([1deaed7](https://github.com/chodeus/playlists-to-plex/commit/1deaed7b241cb9050817c62e0ebc4bcab60b3798))
+* **sync:** sync a playlist once a missing song has arrived in Plex, or on its own from its menu ([#194](https://github.com/chodeus/playlists-to-plex/issues/194)) ([dd0e89a](https://github.com/chodeus/playlists-to-plex/commit/dd0e89af77edd2f45eb63e763c295bfa696d8175))
+
+
+### Dependencies
+
+* **deps:** update dependency sass to v2 ([#186](https://github.com/chodeus/playlists-to-plex/issues/186)) ([a0570ac](https://github.com/chodeus/playlists-to-plex/commit/a0570ac41f4d3472fa8c2fde7fc7aec806ac956f))
+
+
+### Bug Fixes
+
+* **sync:** two jobs that write the run logs at the same moment no longer drop each other's result ([#198](https://github.com/chodeus/playlists-to-plex/issues/198)) ([f4c87f3](https://github.com/chodeus/playlists-to-plex/commit/f4c87f30515e030d5b8a1a77689b1d7fd77d23d2))
+
 ## 2.0.0 (2026-12-26)
 
 
