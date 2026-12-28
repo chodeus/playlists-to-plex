@@ -13,8 +13,8 @@ import { completeSyncType } from "../utils/completeSyncType";
 import { errorSyncType } from "../utils/errorSyncType";
 import { updateSyncTypeProgress } from "../utils/updateSyncTypeProgress";
 import { getMusicBrainzCache } from "@spotify-to-plex/shared-utils/cache/getMusicBrainzCache";
-import { getMusicBrainzIds } from "@spotify-to-plex/shared-utils/lidarr/getMusicBrainzIds";
-import { musicBrainzAnswers, musicBrainzDownForMs } from "@spotify-to-plex/shared-utils/lidarr/utils/musicBrainzGet";
+import { answersInOutage, getMusicBrainzIds } from "@spotify-to-plex/shared-utils/lidarr/getMusicBrainzIds";
+import { askMusicBrainzPatiently, musicBrainzAnswers, musicBrainzDownForMs } from "@spotify-to-plex/shared-utils/lidarr/utils/musicBrainzGet";
 import { lookupLidarrAlbum } from "@spotify-to-plex/shared-utils/lidarr/lookupLidarrAlbum";
 import { listedUnmapped, pruneUnmapped, readUnmappedAlbums, recordAwaitingLidarr, recordUnmapped, updateUnmappedAlbums } from "@spotify-to-plex/shared-utils/lidarr/unmappedAlbums";
 import { runExclusive } from "@spotify-to-plex/shared-utils/utils/syncLock";
@@ -22,28 +22,32 @@ import { mergeAlbums } from "../utils/missingLists";
 import { addMissingAlbums } from "../utils/addMissingAlbums";
 import { sendToLidarr, type ResolvedAlbum } from "./sendToLidarr";
 
-// Outage waits in a row. Only the album that waited, answered by MusicBrainz when it asks again,
-// shows MusicBrainz is back: an album answered from the cache says nothing about it
+// Outage waits in a row, with no answer from MusicBrainz between them: an answer from the cache says nothing about it
 const MAX_OUTAGE_WAITS_IN_A_ROW = 5;
-// And in all, so a MusicBrainz that comes and goes holds the job for about an hour at most
+// And in all: an hour of waiting for a MusicBrainz that comes and goes
 const MAX_OUTAGE_WAITS_PER_RUN = 30;
+// How long a run asks a busy MusicBrainz patiently: with no end, a list of hundreds would hold it for hours
+const PATIENT_FOR_MS = 60 * 60 * 1000;
 
 type MusicBrainzIds = Awaited<ReturnType<typeof getMusicBrainzIds>>;
 
 const unanswered = (ids: MusicBrainzIds) => ids.status === 'unavailable' || (ids.status === 'found' && ids.unconfirmed);
 
-/** A run's MusicBrainz lookup: an album that meets an outage waits it out and asks once more, until five waits in a row go unanswered or the run has waited thirty times. */
+/** A run's MusicBrainz lookup: an album that meets an outage waits it out and asks once more, until MusicBrainz answers nothing over five waits in a row or the run has waited thirty times. */
 function musicBrainzLookup() {
+    const patientUntil = Date.now() + PATIENT_FOR_MS;
     let waits = 0;
     let waitsInAll = 0;
-    // A long list can meet several short outages in one run: each gets its own waits
-    const answeredAgain = () => {
-        waits = 0;
-    };
+    let answersSeen = musicBrainzAnswers();
 
     return async (album: LidarrAlbumData, recheckMiss: boolean) => {
-        const lookUp = () => getMusicBrainzIds(album.spotify_album_id, album.artist_name, album.album_name, { recheckMiss, otherReleaseId: album.musicbrainz_release_id });
+        const lookUp = () => askMusicBrainzPatiently(patientUntil, () => getMusicBrainzIds(album.spotify_album_id, album.artist_name, album.album_name, { recheckMiss, otherReleaseId: album.musicbrainz_release_id }));
         const ids = await lookUp();
+        // One answer is enough: a busy MusicBrainz can answer an album's address and refuse its search
+        if (musicBrainzAnswers() > answersSeen)
+            waits = 0;
+
+        answersSeen = musicBrainzAnswers();
         // A search refused outright (403) is "unavailable" too, with no outage to wait out
         const wait = musicBrainzDownForMs();
         if (!unanswered(ids) || wait === 0 || waits >= MAX_OUTAGE_WAITS_IN_A_ROW || waitsInAll >= MAX_OUTAGE_WAITS_PER_RUN)
@@ -56,19 +60,13 @@ function musicBrainzLookup() {
             setTimeout(resolve, wait);
         });
 
-        const answersBefore = musicBrainzAnswers();
-        const again = await lookUp();
-        // Answered meanwhile from the cache (a manual send filled it during the wait) is no sign either
-        if (!unanswered(again) && musicBrainzAnswers() > answersBefore)
-            answeredAgain();
-
-        return again;
+        return lookUp();
     };
 }
 
-/** Albums MusicBrainz has not placed yet first: rechecks of the others can use up the run's waits while it is busy. */
+/** Albums this run cannot send without MusicBrainz first: rechecks of the others can use up the run's waits while it is busy. */
 function newFirst(albums: LidarrAlbumData[]) {
-    const known = new Set(getMusicBrainzCache().all.map(entry => entry.spotify_album_id));
+    const known = new Set(getMusicBrainzCache().all.filter(answersInOutage).map(entry => entry.spotify_album_id));
 
     return [...albums].sort((a, b) => Number(known.has(a.spotify_album_id)) - Number(known.has(b.spotify_album_id)));
 }

@@ -11,12 +11,13 @@ vi.mock('axios', async importOriginal => {
 
 // The module keeps pacing and outage state; each test gets its own copy, as each starts its own fake clock
 let musicBrainzGet: typeof import('./musicBrainzGet').musicBrainzGet;
+let askMusicBrainzPatiently: typeof import('./musicBrainzGet').askMusicBrainzPatiently;
 
 describe('musicBrainzGet retry', () => {
     beforeEach(async () => {
         vi.resetModules();
         getMock.mockReset();
-        ({ musicBrainzGet } = await import('./musicBrainzGet'));
+        ({ askMusicBrainzPatiently, musicBrainzGet } = await import('./musicBrainzGet'));
     });
 
     afterEach(() => vi.useRealTimers());
@@ -73,6 +74,98 @@ describe('musicBrainzGet retry', () => {
         await vi.advanceTimersByTimeAsync(30_000);
         expect(await settled).toBeInstanceOf(AxiosError);
         expect(getMock).toHaveBeenCalledTimes(4);
+    });
+
+    describe('for a patient caller', () => {
+        const refusal = (headers = {}) => new AxiosError('busy', 'ERR_BAD_RESPONSE', undefined, undefined, { status: 503, headers } as unknown as AxiosResponse);
+        const dropped = () => new AxiosError('socket hang up', 'ECONNRESET');
+        let startedAt: number;
+        // When the call ended and with what, in ms from its start
+        const settle = async (call: () => ReturnType<typeof musicBrainzGet>) => {
+            const at = Date.now();
+
+            return call()
+                .then(({ data }) => data, (error: unknown) => (error as AxiosError).code)
+                .then(result => ({ result, after: Date.now() - at }));
+        };
+        const get = async () => musicBrainzGet('https://musicbrainz.org/ws/2/a');
+        const ask = async () => {
+            const settled = settle(async () => askMusicBrainzPatiently(startedAt + (60 * 60_000), get));
+            await vi.advanceTimersByTimeAsync(10 * 60_000);
+
+            return settled;
+        };
+
+        beforeEach(() => {
+            vi.useFakeTimers();
+            startedAt = Date.now();
+        });
+
+        it('goes on every two seconds after the third retry, and gets the answer', async () => {
+            const sentAt: number[] = [];
+            getMock.mockImplementation(async () => {
+                sentAt.push(Date.now() - startedAt);
+                if (sentAt.length < 10)
+                    throw refusal();
+
+                return { data: 'answer' };
+            });
+
+            expect(await ask()).toEqual({ result: 'answer', after: 26_000 });
+            expect(sentAt).toEqual([0, 2000, 6000, 14_000, 16_000, 18_000, 20_000, 22_000, 24_000, 26_000]);
+        });
+
+        it('gives up after a minute', async () => {
+            getMock.mockImplementation(async () => { throw refusal() });
+
+            expect(await ask()).toEqual({ result: 'ERR_BAD_RESPONSE', after: 60_000 });
+        });
+
+        it('goes on after a dropped connection between refusals', async () => {
+            let calls = 0;
+            getMock.mockImplementation(async () => {
+                calls++;
+                if (calls < 6)
+                    throw calls === 5 ? dropped() : refusal();
+
+                return { data: 'answer' };
+            });
+
+            expect(await ask()).toMatchObject({ result: 'answer' });
+        });
+
+        // The first of these waits uses up the patient minute
+        it('keeps to three retries when each refusal names a wait of a minute', async () => {
+            getMock.mockImplementation(async () => { throw refusal({ 'retry-after': '60' }) });
+
+            expect(await ask()).toEqual({ result: 'ERR_BAD_RESPONSE', after: 180_000 });
+            expect(getMock).toHaveBeenCalledTimes(4);
+        });
+
+        it('keeps to three retries once its time is over', async () => {
+            await vi.advanceTimersByTimeAsync(60 * 60_000);
+            getMock.mockImplementation(async () => { throw refusal() });
+
+            expect(await ask()).toEqual({ result: 'ERR_BAD_RESPONSE', after: 14_000 });
+        });
+
+        // A sync started from its page runs in the web server, beside a manual send
+        it("leaves another caller's call at three retries meanwhile", async () => {
+            getMock.mockImplementation(async () => { throw refusal() });
+
+            const settled = Promise.all([settle(async () => askMusicBrainzPatiently(startedAt + (60 * 60_000), get)), settle(get)]);
+            await vi.advanceTimersByTimeAsync(10 * 60_000);
+            const [job, page] = await settled;
+
+            expect(job.after).toBeGreaterThanOrEqual(60_000);
+            expect(page.after).toBeLessThan(20_000);
+        });
+
+        it('does not ask again after a 404', async () => {
+            getMock.mockImplementation(async () => { throw new AxiosError('not found', 'ERR_BAD_REQUEST', undefined, undefined, { status: 404 } as AxiosResponse) });
+
+            expect(await ask()).toEqual({ result: 'ERR_BAD_REQUEST', after: 0 });
+        });
     });
 
     // Each try already waited out the request timeout, and a manual send waits on all of them
