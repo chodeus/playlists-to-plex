@@ -152,20 +152,35 @@ it('keeps the marks of the other jobs', async () => {
     expect(marks()).toEqual({ 'sync:slskd': 'first' });
 });
 
-it.each([[0, 1], [1, 0]] as const)('keeps the mark of two runs that overlap until both ended, run %i first', async (first, last) => {
-    for (const run of [0, 1]) {
-        write('package.json', { scripts: { sync: `while [ -f package.json ] && [ ! -f end-${run} ]; do sleep 0.01; done`, notify: 'true' } });
-        await runJob(JOBS.main);
+/** A script that goes on until the test writes this file, or removes the directory. */
+const until = (end: string) => `while [ -f package.json ] && [ ! -f ${end} ]; do sleep 0.01; done`;
+
+it.each([[0, 1, 'first'], [1, 0, 'again']] as const)('marks the run that still goes on when two overlap, run %i ended first', async (first, last, left) => {
+    for (const [i, run] of (['again', 'first'] as const).entries()) {
+        write('package.json', { scripts: { sync: until(`end-${i}`), notify: 'true' } });
+        await runJob(JOBS.main, run);
     }
 
     write(`end-${first}`, '');
     await waits[first];
-    expect(marks()).toEqual({ sync: 'first' });
+    expect(marks()).toEqual({ sync: left });
 
     write(`end-${last}`, '');
     await waits[last];
     expect(marks()).toEqual({});
     await ran();
+});
+
+it('keeps the mark of a Lidarr run that still goes on when its automatic sync is switched off', async () => {
+    write('package.json', { scripts: { 'sync:lidarr': until('end'), 'notify:lidarr': 'true' } });
+    await runJob(JOBS.lidarr);
+    write('lidarr.json', { enabled: true, auto_sync: false });
+    await runJob(JOBS.lidarr);
+    expect(marks()).toEqual({ 'sync:lidarr': 'first' });
+
+    write('end', '');
+    await ran();
+    expect(marks()).toEqual({});
 });
 
 it.each(['{broken', 'null'])('starts with a marks file it cannot use: %s', async text => {

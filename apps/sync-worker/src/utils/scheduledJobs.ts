@@ -30,7 +30,8 @@ export const AGAIN_MS = STALE_MS;
 
 // The jobs whose end the scheduler did not see, because it stopped first. "again" is the run that makes up for a cut-off one
 const MARKS_FILE = 'scheduled_runs.json';
-type Marks = Partial<Record<Job['script'], 'first' | 'again'>>;
+type Run = 'first' | 'again';
+type Marks = Partial<Record<Job['script'], Run>>;
 
 function readMarks(): Marks {
     const path = join(getStorageDir(), MARKS_FILE);
@@ -47,7 +48,7 @@ function readMarks(): Marks {
     }
 }
 
-function mark(script: Job['script'], run?: Marks[Job['script']]) {
+function mark(script: Job['script'], run?: Run) {
     try {
         writeJsonFileAtomic(join(getStorageDir(), MARKS_FILE), { ...readMarks(), [script]: run }, 2);
     } catch (error) {
@@ -78,38 +79,37 @@ function tell({ notify }: Job) {
 }
 
 const planned = new Map<Job['script'], NodeJS.Timeout>();
-const running = new Map<ChildProcess, Job['script']>();
+const running = new Map<ChildProcess, { script: Job['script']; run: Run }>();
 
-/** Takes a job's mark away, unless another run of it still goes on: one that started late can overlap the next. */
-function unmark(script: Job['script']) {
-    if (![...running.values()].includes(script))
-        mark(script);
+/** Leaves a job marked as its newest run that still goes on, or not at all: a run that started late can overlap the next. */
+function settleMark(script: Job['script']) {
+    mark(script, [...running.values()].filter(other => other.script === script).at(-1)?.run);
 }
 
 /** Runs a job unless it is switched off, and tells Discord after every exit: a run that ended with an error is told too. */
-export async function runJob(job: Job, run: 'first' | 'again' = 'first') {
+export async function runJob(job: Job, run: Run = 'first') {
     const { name, script } = job;
     clearTimeout(planned.get(script));
     console.log(`\n📅 ${name} sync due at ${new Date().toISOString()}`);
 
     const notStarted = (error: unknown) => {
-        unmark(script);
+        settleMark(script);
         console.error(`❌ Failed to start the ${name} sync:`, error);
     };
 
     try {
         if (!await isSwitchedOn(job)) {
-            mark(script);
+            settleMark(script);
 
             return;
         }
 
         mark(script, run);
         const child = runScript(script);
-        running.set(child, script);
+        running.set(child, { script, run });
         child.on('exit', code => {
             running.delete(child);
-            unmark(script);
+            settleMark(script);
             if (code === 0)
                 console.log(`✅ ${name} sync ended at ${new Date().toISOString()}`);
             else
