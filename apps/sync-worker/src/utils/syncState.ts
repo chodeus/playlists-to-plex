@@ -25,12 +25,21 @@ export function openSyncState(file: string) {
 
     return {
         notDueUntil: (id: string, days: number) => notDueUntil(stored[id], days),
-        /** Whether the item's last sync found every song of it in Plex, and made there what is asked for now. */
+        /** Whether the item's last sync found every song of it in Plex and listed none as missing, and made there what is asked for now. */
         // A sync stored by a version that kept no record of this counts as another: it syncs once more
         isComplete(id: string, { target, title, server }: Written) {
             const last = stored[id];
 
-            return !!last && isSyncComplete(last) && last.written?.target === target && last.written.title === title && last.written.server === server;
+            return !!last && isSyncComplete(last) && last.written?.target === target && last.written.title === title && last.written.server === server && last.missing.slskd.length === 0;
+        },
+        /** Forgets what the item's last sync made in Plex, after a sync of it failed: one that had stopped as complete is due again. */
+        failed(id: string) {
+            const last = current[id];
+            if (!last?.written)
+                return;
+
+            current[id] = { ...last, written: undefined };
+            writeJsonFileAtomic(join(getStorageDir(), file), current, 2);
         },
         /** The songs that the item's last sync did not find in Plex. */
         missingSongs: (id: string) => stored[id]?.missing.slskd ?? [],

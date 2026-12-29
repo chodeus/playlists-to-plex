@@ -295,12 +295,14 @@ describe('syncPlaylists of a playlist set to stop once Plex has every song', () 
         expect(synced()).toEqual(['spotify:playlist:p1', 'spotify:playlist:p2']);
     });
 
-    it('goes on for a list cut to its first tracks, though Plex has all of those', async () => {
-        inPlex();
+    it('syncs on its own again after a forced sync of it failed', async () => {
         enrol({ id: 'p2', interval: '0', stop: true });
-        saveState({ p2: await complete({ first_tracks: 1 }) });
+        saveState({ p2: await complete() });
+        loadSpotifyData.mockResolvedValueOnce(null);
+        await syncPlaylists(true);
+
         await syncPlaylists(false);
-        expect(synced()).toEqual(['spotify:playlist:p2']);
+        expect(synced()).toHaveLength(2);
     });
 
     it('is read again by a forced sync, and syncs on its own again when a song is missing then', async () => {

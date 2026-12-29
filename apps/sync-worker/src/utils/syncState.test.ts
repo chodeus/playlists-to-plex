@@ -197,3 +197,25 @@ describe('isComplete', () => {
         expect(openSyncState(FILE).isComplete('a', made)).toBe(true);
     });
 });
+
+describe('isComplete after a failed sync or with a song still listed', () => {
+    const made = { target: 'playlist', title: 'Mix', server: 'machine' };
+
+    it('does not hold once a later sync of the item failed, and keeps the rest of its last sync', () => {
+        writeState({ a: { ...syncedAgo(DAY), missing: lists([]), songs: 2, found: 2, written: made } });
+        const state = openSyncState(FILE);
+        expect(state.isComplete('a', made)).toBe(true);
+
+        state.failed('a');
+        state.failed('never');
+
+        expect(fileState()).toEqual({ a: { ...syncedAgo(DAY), missing: lists([]), songs: 2, found: 2 } });
+        expect(openSyncState(FILE).isComplete('a', made)).toBe(false);
+    });
+
+    it('does not hold while the sync lists a song as missing, whatever it counted', async () => {
+        writeState({ a: { ...await syncOf(SPOTIFY_ID), songs: 2, found: 2, written: made } });
+
+        expect(openSyncState(FILE).isComplete('a', made)).toBe(false);
+    });
+});

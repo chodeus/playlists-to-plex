@@ -160,6 +160,7 @@ async function runPlaylists(due: DueCheck, thisRun: ReturnType<typeof syncRun>) 
                 const data = external ?? await loadSpotifyData(uri, user)
                 if (!data) {
                     logError(itemLog, `Spotify data could not be loaded`)
+                    syncState.failed(id)
                     continue;
                 }
 
@@ -213,6 +214,8 @@ async function runPlaylists(due: DueCheck, thisRun: ReturnType<typeof syncRun>) 
             } catch (e) {
                 const message = e instanceof Error ? e.message : 'Unknown error';
                 logError(itemLog, message)
+                // One that had stopped as complete syncs on its own again: the error would stand, and Plex may hold half of this try
+                syncState.failed(id)
             }
 
         }
