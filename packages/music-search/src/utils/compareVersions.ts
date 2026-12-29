@@ -48,19 +48,11 @@ export function withoutWords(text: string, words: string[]) {
     return words.reduce((result, word) => removeWord(result, word), text.toLowerCase());
 }
 
-function plainWords(text: string) {
+/** ASCII words in lower case. Punctuation splits a word, or with an empty `gap` joins it: "Don't" is "don t" or "dont". */
+function plainWords(text: string, gap = ' ') {
     return text
         .toLowerCase()
-        .replace(/[^\d a-z]/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim();
-}
-
-/** The words as a version spells them: "Don't" is "dont", where plainWords reads "don t". */
-function joinedWords(text: string) {
-    return text
-        .toLowerCase()
-        .replace(/[^\d a-z]/g, '')
+        .replace(/[^\d a-z]/g, gap)
         .replace(/\s+/g, ' ')
         .trim();
 }
@@ -151,6 +143,8 @@ function yearsAgree(a: string, b: string, filterOutWords: string[]) {
     return titleYears(a, filterOutWords).every(appearsIn(b)) && titleYears(b, filterOutWords).every(appearsIn(a));
 }
 
+export const withoutBrackets = (title: string) => title.replace(BRACKETED, ' ');
+
 /**
  * Whether a title states the version outside a qualifier. "The Island, Pt. II:
  * Dusk" and "Feel for You VIP" name the same version as "(Dusk)" and "- VIP",
@@ -160,9 +154,9 @@ function titleStatesVersion(title: string, version: string) {
     if (!version)
         return false;
 
-    const name = title.replace(BRACKETED, ' ').replace(TRAILING_DASH, ' ');
-    // Both spellings: a tag may also set the version apart with punctuation alone ("Feel for You-VIP")
-    const words = new Set([plainWords(name), joinedWords(name)].flatMap(text => text.split(' ')));
+    const name = withoutBrackets(title).replace(TRAILING_DASH, ' ');
+    // extractVersion joins words, but a tag may set the version apart with punctuation alone ("Feel for You-VIP")
+    const words = new Set([plainWords(name), plainWords(name, '')].flatMap(text => text.split(' ')));
 
     return version.split(' ').every(word => words.has(word));
 }
@@ -209,7 +203,7 @@ export function extractVersion(title: string, filterOutWords: string[], credits:
             for (const word of [...filterOutWords, ...STRUCTURAL])
                 result = removeWord(result, word);
 
-            return joinedWords(result.replace(YEAR, ' '));
+            return plainWords(result.replace(YEAR, ' '), '');
         })
         .filter(segment => segment.length >= MIN_QUALIFIER_LENGTH);
 

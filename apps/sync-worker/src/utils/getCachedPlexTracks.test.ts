@@ -65,6 +65,20 @@ describe('getCachedPlexTracks', () => {
         expect(JSON.parse(readFileSync(join(dir, 'track_links.json'), 'utf8'))[0].plex_id).toEqual([]);
     });
 
+    it('drops a link to another song with the wanted name in brackets, at another length', async () => {
+        writeLink({});
+        const wanted = { ...playlist, tracks: [{ ...playlist.tracks[0], title: "Don't Go" }] } as GetSpotifyPlaylist;
+        const linkedIds = async (duration_ms: number) => {
+            getByIdMock.mockResolvedValue({ id: '/library/metadata/1', title: "Breathe (Don't Go)", duration_ms });
+            const { result } = await getCachedPlexTracks(config, wanted);
+
+            return result.flatMap(item => item.result.map(track => track.id));
+        };
+
+        expect(await linkedIds(200_000)).toEqual(['/library/metadata/1']);
+        expect(await linkedIds(160_000)).toEqual([]);
+    });
+
     it('drops an ISRC-matched link whose duration contradicts the track', async () => {
         writeLink({ plex_matched_by: 'isrc' });
         getByIdMock.mockResolvedValue({ id: '/library/metadata/1', title: 'Song (explicit)', duration_ms: 522_000 });

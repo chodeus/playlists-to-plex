@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { namesAnotherSong } from './namesAnotherSong';
+import { hasNameInBrackets, namesAnotherSong } from './namesAnotherSong';
 
 const wanted = (title: string, seconds?: number) => ({ title, duration_ms: seconds && seconds * 1000 });
 const candidate = (title: string, seconds?: number) => ({ title, duration_ms: seconds && seconds * 1000 });
@@ -71,4 +71,28 @@ describe('namesAnotherSong', () => {
         expect(namesAnotherSong(wanted('???', 330), candidate('Other ???', 256))).toBe(false);
     });
 
+});
+
+describe('hasNameInBrackets', () => {
+
+    it('finds the wanted name in the brackets of another one, at another length', () => {
+        expect(hasNameInBrackets(wanted('Paper Lanterns', 260), candidate('Other Name (Paper Lanterns)', 200))).toBe(true);
+        expect(hasNameInBrackets(wanted('Paper Lanterns', 260), candidate('Other Name (Paper Lanterns)', 259))).toBe(false);
+        expect(hasNameInBrackets(wanted('Paper Lanterns'), candidate('Other Name (Paper Lanterns)', 200))).toBe(false);
+    });
+
+    it('reads the wanted name without its qualifier and the noise words', () => {
+        expect(hasNameInBrackets(wanted('Paper Lanterns - Live', 260), candidate('Other Name (Paper Lanterns)', 200))).toBe(true);
+        expect(hasNameInBrackets(wanted('Paper Lanterns Radio Edit', 260), candidate('Other Name (Paper Lanterns)', 200), ['radio edit'])).toBe(true);
+    });
+
+    it('leaves the wanted name outside the brackets alone, whatever they hold', () => {
+        expect(hasNameInBrackets(wanted('Paper Lanterns', 260), candidate('Paper Lanterns (Paper Lanterns Remix)', 200))).toBe(false);
+        expect(hasNameInBrackets(wanted('Paper Lanterns', 260), candidate('03 - Paper Lanterns (Live)', 200))).toBe(false);
+    });
+
+    it('leaves a name written partly or wholly in brackets alone', () => {
+        expect(hasNameInBrackets(wanted('Suite, Pt. II: Dusk', 260), candidate('Suite, Pt. II (Dusk)', 200))).toBe(false);
+        expect(hasNameInBrackets(wanted('Untitled', 260), candidate('[Untitled]', 200))).toBe(false);
+    });
 });

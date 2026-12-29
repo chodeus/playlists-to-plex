@@ -4,9 +4,11 @@ import { namesGuests, removeFeaturing, withoutGuests } from '@spotify-to-plex/sh
 import { durationSimilarity } from '@spotify-to-plex/shared-utils/music/durationSimilarity';
 import { compareVersions } from "../utils/compareVersions";
 import { isWantedEdit } from "../utils/isWantedEdit";
-import { namesAnotherSong } from "../utils/namesAnotherSong";
+import { hasNameInBrackets, namesAnotherSong } from "../utils/namesAnotherSong";
 import { getRuntimeFilters } from "./getRuntimeFilters";
 import { getState } from "./state/getState";
+
+const OTHER_VERSION = { match: false, contains: false, similarity: 0 };
 
 export function search(find: Track, options: Track[], analyze: boolean = false) {
     const matchFilters = getRuntimeFilters();
@@ -15,6 +17,12 @@ export function search(find: Track, options: Track[], analyze: boolean = false) 
 
     const noiseWords = getState().musicSearchConfig?.textProcessing?.filterOutWords ?? [];
     const isAnotherSong = (item: Track) => namesAnotherSong(find, item, noiseWords);
+    const versionOf = (item: Track) => {
+        if (hasNameInBrackets(find, item, noiseWords))
+            return OTHER_VERSION;
+
+        return compareVersions(item.originalTitle ?? item.title, find.originalTitle ?? find.title, find.artists ?? [find.artist]);
+    };
 
     const results: Track[] = options
         .map(item => {
@@ -28,7 +36,7 @@ export function search(find: Track, options: Track[], analyze: boolean = false) 
                 artistWithTitle: compareTitles(item.title, `${find.artist} ${find.title}`, true),
                 artist: compareTitles(item.artist, find.artist, true),
                 alternativeArtist: compareTitles(removeFeaturing(item.artist), find.artist, true),
-                version: compareVersions(item.originalTitle ?? item.title, find.originalTitle ?? find.title, find.artists ?? [find.artist]),
+                version: versionOf(item),
                 duration: { similarity, available: hasBothDurations, wantedKnown: !!find.duration_ms },
             };
 
