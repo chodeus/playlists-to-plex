@@ -3,9 +3,13 @@ import { join } from "node:path";
 import type { SyncCounts } from "@spotify-to-plex/shared-types/common/sync";
 import { getStorageDir } from "@spotify-to-plex/shared-utils/utils/getStorageDir";
 import { writeJsonFileAtomic } from "@spotify-to-plex/shared-utils/utils/writeJsonFileAtomic";
+import { isSyncComplete } from "@spotify-to-plex/shared-utils/utils/syncComplete";
 import { mergeMissingLists, MissingLists } from "./missingLists";
 
-export type SyncState = SyncCounts & { synced_at: number; missing: MissingLists };
+/** What a sync made in Plex: as a playlist, a collection or both, under which saved title, on which server. */
+export type Written = { target: string; title: string; server: string };
+
+export type SyncState = SyncCounts & { synced_at: number; missing: MissingLists; written?: Written };
 
 export const PLAYLISTS_STATE_FILE = 'playlists_sync_state.json';
 export const ALBUMS_STATE_FILE = 'albums_sync_state.json';
@@ -21,6 +25,13 @@ export function openSyncState(file: string) {
 
     return {
         notDueUntil: (id: string, days: number) => notDueUntil(stored[id], days),
+        /** Whether the item's last sync found every song of it in Plex, and made there what is asked for now. */
+        // A sync stored by a version that kept no record of this counts as another: it syncs once more
+        isComplete(id: string, { target, title, server }: Written) {
+            const last = stored[id];
+
+            return !!last && isSyncComplete(last) && last.written?.target === target && last.written.title === title && last.written.server === server;
+        },
         /** The songs that the item's last sync did not find in Plex. */
         missingSongs: (id: string) => stored[id]?.missing.slskd ?? [],
         /** What each stored sync listed as missing. */
@@ -29,8 +40,8 @@ export function openSyncState(file: string) {
         // From slskd: its entries are tracks for either job, while spotify holds album ids for the albums job
         missingTrackIds: () => new Set(Object.values(stored).flatMap(({ missing }) => missing.slskd.map(track => track.spotify_id))),
         /** Saves an item's sync at once, so a run that is cut off keeps it. */
-        record(id: string, missing: MissingLists, counts?: SyncCounts) {
-            current[id] = { synced_at: Date.now(), missing, ...counts };
+        record(id: string, missing: MissingLists, counts?: SyncCounts, written?: Written) {
+            current[id] = { synced_at: Date.now(), missing, ...counts, ...(written ? { written } : {}) };
             writeJsonFileAtomic(join(getStorageDir(), file), current, 2);
         },
         /** Keeps each enrolled item's latest sync and returns their lists merged; undefined until one has synced. */

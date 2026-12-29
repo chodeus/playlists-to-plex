@@ -6,8 +6,8 @@ import { changedSettings, intervalProblem, sharedSettings, typed } from './itemS
 const item = (rest = {}) => ({ type: 'spotify-playlist', uri: 'spotify:playlist:a', id: 'a', title: 'a', image: '', ...rest });
 
 test('one item gives its own settings, with the defaults of what it leaves out', () => {
-    assert.deepEqual(sharedSettings([item()]), { label: '', sync: false, sync_interval: '2', plex_target: 'playlist' });
-    assert.deepEqual(sharedSettings([item({ label: 'Gym', sync: true, sync_interval: '7', plex_target: 'both' })]), { label: 'Gym', sync: true, sync_interval: '7', plex_target: 'both' });
+    assert.deepEqual(sharedSettings([item()]), { label: '', sync: false, sync_interval: '2', stop_when_complete: false, plex_target: 'playlist' });
+    assert.deepEqual(sharedSettings([item({ label: 'Gym', sync: true, sync_interval: '7', stop_when_complete: true, plex_target: 'both' })]), { label: 'Gym', sync: true, sync_interval: '7', stop_when_complete: true, plex_target: 'both' });
 });
 
 test('a synced item without an interval shows the day it is really synced at', () => {
@@ -16,7 +16,7 @@ test('a synced item without an interval shows the day it is really synced at', (
 
 test('what the items do not share is left open', () => {
     const shared = sharedSettings([item({ label: 'Gym', sync: true, sync_interval: '2' }), item({ label: 'Gym', sync: false, sync_interval: '7' })]);
-    assert.deepEqual(shared, { label: 'Gym', sync: undefined, sync_interval: undefined, plex_target: 'playlist' });
+    assert.deepEqual(shared, { label: 'Gym', sync: undefined, sync_interval: undefined, stop_when_complete: false, plex_target: 'playlist' });
 });
 
 test('only what was changed is saved, an emptied group too', () => {
@@ -32,9 +32,9 @@ test('a field emptied again leaves each item its own, and an emptied shared one 
     assert.equal(typed('Gym', ''), '');
 });
 
-test('with sync turned off, the hidden days and target are not saved', () => {
+test('with sync turned off, the hidden days, stop and target are not saved', () => {
     const before = sharedSettings([item({ sync: true, sync_interval: '2' })]);
-    assert.deepEqual(changedSettings(before, { ...before, sync: false, sync_interval: '', plex_target: 'both' }), { sync: false });
+    assert.deepEqual(changedSettings(before, { ...before, sync: false, sync_interval: '', stop_when_complete: true, plex_target: 'both' }), { sync: false });
 });
 
 test('an interval is a whole number of days', () => {
@@ -43,4 +43,11 @@ test('an interval is a whole number of days', () => {
 
     for (const days of ['', '-1', '1.5', 'two'])
         assert.equal(intervalProblem(days), 'Enter a whole number of days, 0 or more');
+});
+
+test('stopping once Plex has every song is saved only when it was changed', () => {
+    const before = sharedSettings([item({ sync: true, sync_interval: '2' }), item({ sync: true, sync_interval: '2', stop_when_complete: true })]);
+    assert.equal(before.stop_when_complete, undefined);
+    assert.deepEqual(changedSettings(before, before), {});
+    assert.deepEqual(changedSettings(before, { ...before, stop_when_complete: true }), { stop_when_complete: true });
 });

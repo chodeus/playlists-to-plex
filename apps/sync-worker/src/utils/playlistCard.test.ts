@@ -109,6 +109,17 @@ test('a source that did not sync says why, and only what was added while the las
     expect(sourceStatus([item('a', { sync: true })], undefined, NOW)).toEqual({ kind: 'off', text: '1 playlist' });
 });
 
+test('a playlist set to stop once Plex has every song says so when it has, and not before', () => {
+    const last = { synced_at: at(2026, 11, 21, 3, 2), songs: 50, found: 50 };
+    const stopping = { sync: true, stop_when_complete: true };
+    expect(status(last, stopping)).toEqual({ kind: 'ok', text: 'Complete, automatic sync stopped', detail: 'Synced 21 Dec, 03:02. Sync now reads the playlist again.', songs: 'All 50 songs found' });
+    expect(status({ ...last, found: 49 }, stopping).text).toBe('Synced 21 Dec, 03:02');
+    expect(status(last, { sync: true }).text).toBe('Synced 21 Dec, 03:02');
+    // Cut to its first tracks: all of those in Plex is not the whole playlist
+    expect(status({ ...last, first_tracks: 50 }, stopping).text).toBe('First 50 tracks synced');
+    expect(status({ ...last, error: 'Plex did not answer' }, stopping).text).toBe('Last sync failed');
+});
+
 test('the groups in use are each named once, in order', () => {
     expect(groupNames([item('a', { label: 'Rock' }), item('b'), item('c', { label: 'Jazz' }), item('d', { label: 'Rock' }), item('e', { label: '' })])).toEqual(['Jazz', 'Rock']);
 });

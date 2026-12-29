@@ -165,3 +165,35 @@ describe('clearSyncState', () => {
         expect(existsSync(join(dir, FILE))).toBe(true);
     });
 });
+
+describe('isComplete', () => {
+    const made = { target: 'playlist', title: 'Mix', server: 'machine' };
+    const all = { ...syncedAgo(DAY), songs: 2, found: 2 };
+
+    it('holds for a sync that found every song and made in Plex what is asked for now', () => {
+        writeState({ a: { ...all, written: made }, b: { ...all, found: 1, written: made } });
+        const state = openSyncState(FILE);
+
+        expect(state.isComplete('a', made)).toBe(true);
+        expect(state.isComplete('b', made)).toBe(false);
+        expect(state.isComplete('never', made)).toBe(false);
+    });
+
+    it('does not hold once the target, the title or the Plex server was changed, nor for a sync that recorded none of them', () => {
+        writeState({ a: { ...all, written: made }, old: all });
+        const state = openSyncState(FILE);
+
+        expect(state.isComplete('a', { ...made, target: 'both' })).toBe(false);
+        expect(state.isComplete('a', { ...made, title: 'Renamed' })).toBe(false);
+        expect(state.isComplete('a', { ...made, server: 'other' })).toBe(false);
+        expect(state.isComplete('old', made)).toBe(false);
+    });
+
+    it('is recorded with the sync', () => {
+        const state = openSyncState(FILE);
+        state.record('a', missing, { songs: 2, found: 2 }, made);
+
+        expect(fileState().a.written).toEqual(made);
+        expect(openSyncState(FILE).isComplete('a', made)).toBe(true);
+    });
+});

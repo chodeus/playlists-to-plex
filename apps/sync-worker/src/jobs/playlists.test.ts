@@ -46,9 +46,9 @@ const { ensurePlexConnection } = await import('@spotify-to-plex/plex-helpers/uti
 
 let dir: string;
 const read = (file: string) => readFileSync(join(dir, file), 'utf8');
-const enrol = (...playlists: { id: string; interval: string; uri?: string }[]) => {
-    writeFileSync(join(dir, 'spotify_saved_items.json'), JSON.stringify(playlists.map(({ id, interval, uri }) => (
-        { type: 'spotify-playlist', id, title: id, uri: uri ?? `spotify:playlist:${id}`, sync: true, sync_interval: interval }
+const enrol = (...playlists: { id: string; interval: string; uri?: string; stop?: boolean }[]) => {
+    writeFileSync(join(dir, 'spotify_saved_items.json'), JSON.stringify(playlists.map(({ id, interval, uri, stop }) => (
+        { type: 'spotify-playlist', id, title: id, uri: uri ?? `spotify:playlist:${id}`, sync: true, sync_interval: interval, stop_when_complete: stop }
     ))));
 };
 const saveState = (state: object) => { writeFileSync(join(dir, 'playlists_sync_state.json'), JSON.stringify(state)) };
@@ -265,6 +265,56 @@ describe('syncPlaylists intervals', () => {
         await syncPlaylists(true);
 
         expect(spotifyList()).toEqual(['fresh']);
+    });
+});
+
+describe('syncPlaylists of a playlist set to stop once Plex has every song', () => {
+    // p2's one song, in Plex
+    const inPlex = () => { cachedLinks.push({ id: sp('fresh'), title: 'Fresh', artist: 'Artist', album: 'New', result: [{ id: '/library/metadata/1' }] }) };
+    const synced = () => loadSpotifyData.mock.calls.map(([uri]) => uri);
+    const complete = async (rest = {}) => ({ ...await stored([], Date.now() - 30 * DAY), songs: 1, found: 1, written: { target: 'playlist', title: 'p2', server: 'machine' }, ...rest });
+
+    it('stops with the sync that finds them all, and keeps its state', async () => {
+        inPlex();
+        enrol({ id: 'p2', interval: '0', stop: true });
+
+        await syncPlaylists(false);
+        expect(readState().p2).toMatchObject({ songs: 1, found: 1 });
+        const { synced_at: syncedAt } = readState().p2;
+
+        await syncPlaylists(false);
+        expect(synced()).toEqual(['spotify:playlist:p2']);
+        expect(readState().p2.synced_at).toBe(syncedAt);
+    });
+
+    it('goes on while a song is missing, and for one that is not set to stop', async () => {
+        inPlex();
+        enrol({ id: 'p1', interval: '0', stop: true }, { id: 'p2', interval: '0' });
+        saveState({ p1: await complete({ songs: 2, found: 1 }), p2: await complete() });
+        await syncPlaylists(false);
+        expect(synced()).toEqual(['spotify:playlist:p1', 'spotify:playlist:p2']);
+    });
+
+    it('goes on for a list cut to its first tracks, though Plex has all of those', async () => {
+        inPlex();
+        enrol({ id: 'p2', interval: '0', stop: true });
+        saveState({ p2: await complete({ first_tracks: 1 }) });
+        await syncPlaylists(false);
+        expect(synced()).toEqual(['spotify:playlist:p2']);
+    });
+
+    it('is read again by a forced sync, and syncs on its own again when a song is missing then', async () => {
+        enrol({ id: 'p2', interval: '0', stop: true });
+        saveState({ p2: await complete() });
+
+        await syncPlaylists(false);
+        expect(synced()).toEqual([]);
+
+        await syncPlaylists(true);
+        expect(readState().p2).toMatchObject({ songs: 1, found: 0 });
+
+        await syncPlaylists(false);
+        expect(synced()).toHaveLength(2);
     });
 });
 

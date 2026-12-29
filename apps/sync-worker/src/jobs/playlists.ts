@@ -43,7 +43,7 @@ export async function syncArrivedPlaylists(maybeArrived: (song: SlskdTrackData) 
 }
 
 type ArrivedSongFinder = ReturnType<typeof arrivedSongFinder>;
-type DueCheck = (item: SavedItem, syncState: ReturnType<typeof openSyncState>, findArrived: ArrivedSongFinder) => Promise<boolean>;
+type DueCheck = (item: SavedItem, syncState: ReturnType<typeof openSyncState>, findArrived: ArrivedSongFinder, server: string) => Promise<boolean>;
 
 /** Whether Plex now has one of these songs, which the playlist's last sync missed. */
 async function hasArrival({ title }: SavedItem, songs: SlskdTrackData[], findArrived: ArrivedSongFinder) {
@@ -54,8 +54,18 @@ async function hasArrival({ title }: SavedItem, songs: SlskdTrackData[], findArr
     return !!song;
 }
 
-/** Whether the playlist's interval has passed, or a song that it misses has arrived. */
-const isDue: DueCheck = async (item, syncState, findArrived) => {
+/** What the playlist's sync makes in Plex, and on which server. A change of it has to reach Plex, also for a playlist whose sync has stopped. */
+const writtenFor = (item: SavedItem, server: string) => ({ target: plexTargetOf(item), title: item.title ?? '', server });
+
+/** Whether the playlist's interval has passed, or a song that it misses has arrived. Never for one set to stop once Plex has all of its songs, which it has. */
+const isDue: DueCheck = async (item, syncState, findArrived, server) => {
+    // Sync now, which forces, still reads it again
+    if (item.stop_when_complete && syncState.isComplete(item.id, writtenFor(item, server))) {
+        console.log(`${item.title} is complete: its automatic sync has stopped`)
+
+        return false;
+    }
+
     let days = Number(item.sync_interval)
     if (isNaN(days))
         days = 0;
@@ -110,6 +120,7 @@ async function runPlaylists(due: DueCheck, thisRun: ReturnType<typeof syncRun>) 
 
         const plexSearchConfig = await loadSearchConfig(settings.uri, settings.token);
         const syncState = openSyncState(PLAYLISTS_STATE_FILE)
+        const server = settings.id ?? ''
         const findArrived = arrivedSongFinder(plexSearchConfig)
         const lastMissing = syncState.missingTrackIds()
         const lastLists = syncState.lastLists()
@@ -123,7 +134,7 @@ async function runPlaylists(due: DueCheck, thisRun: ReturnType<typeof syncRun>) 
             // Read anew, and again after the search in Plex: the Plex playlist of one removed since may be another item's by now
             const asSaved = () => getSavedPlaylists().toSyncPlaylists.find(({ id }) => id === inRun[i]?.id);
             const listed = asSaved();
-            if (!listed || !await due(listed, syncState, findArrived))
+            if (!listed || !await due(listed, syncState, findArrived, server))
                 continue;
 
             const item = asSaved();
@@ -192,7 +203,7 @@ async function runPlaylists(due: DueCheck, thisRun: ReturnType<typeof syncRun>) 
                     await putPlexCollection(await plexSettingsForUser(), id, items.map(({ key }) => key), plexTitle, data.image)
 
                 const counts = { first_tracks: external?.first_tracks, songs: data.tracks.length, found: items.length }
-                syncState.record(id, await missingListsFor(missingTracks), counts)
+                syncState.record(id, await missingListsFor(missingTracks), counts, writtenFor(item, server))
 
                 /////////////////////////////
                 // Store logs

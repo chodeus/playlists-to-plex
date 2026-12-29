@@ -36,6 +36,8 @@ For example, if you set a playlist to sync every 7 days, the scheduler checks da
 
 A missing song usually does not wait for that day. The daily check also looks in Plex for each playlist's missing songs, by title and artist. When it finds one, that playlist syncs the same night. With [a message from Lidarr](integrations/lidarr#sync-a-playlist-soon-after-an-import), it syncs minutes after the import.
 
+For a playlist that no longer changes, tick **Stop once Plex has every song** in its settings. When a sync finds all of its songs in Plex, the automatic sync of that playlist stops, and its card says so. **Sync now** still reads it again; if a song is missing then, the automatic sync goes on until Plex has them all once more. A new title, another choice under **Create in Plex as** or another Plex server also syncs it once more. Leave it unticked for a playlist that its source keeps changing, such as a mix or a radio: it would stay as it was on the day it was complete. An Apple Music playlist that syncs only its first tracks never stops this way.
+
 If the container stops during one of these runs, for a backup say, the main sync or the Lidarr sync runs again five minutes after the container starts. It does so once. The main sync then leaves out what synced already, except items with an interval of 0 days, such as those from **Recently played**, and playlists whose last sync missed a song that Plex now has. An SLSKD run waits for its next night, so that no song downloads twice.
 
 ---
