@@ -181,11 +181,8 @@ function titleStatesVersion(title: string, version: string) {
     return !!version && hasWordsOf(splitTitle(title).name, version);
 }
 
-/**
- * Whether a title's whole name only stands in the brackets of another name:
- * "Don't Go" in "Breathe (Don't Go)". Not behind a dash, where a tag puts the
- * song's own name: "Artist - Don't Go", "A1 - Don't Go".
- */
+// Brackets only: behind a dash a tag puts the song's own name ("Artist - Don't Go", "A1 - Don't Go")
+/** Whether a title's whole name only stands in the brackets of another name: "Don't Go" in "Breathe (Don't Go)". */
 function isInBracketsOfAnotherName(title: string, other: string, filterOutWords: string[]) {
     const { name: otherName, brackets } = splitBrackets(other);
     const name = withoutWords(splitTitle(title).name, filterOutWords);
