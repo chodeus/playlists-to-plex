@@ -146,7 +146,7 @@ export function cardStatus(item: SavedItem, last: LastSync | undefined, now: Dat
         return { kind: 'warning', text: `First ${last.first_tracks} tracks synced`, detail: `${synced}. Apple Music's free public page does not list the rest.`, songs };
 
     if (item.stop_when_complete && isSyncComplete(last ?? {}))
-        return { kind: 'ok', text: 'Complete, automatic sync stopped', detail: `${synced}. Sync now reads the playlist again.`, songs };
+        return { kind: 'ok', text: 'Complete', detail: `${synced}. Set to stop its automatic sync once Plex has every song. Sync now reads the playlist again.`, songs };
 
     return { kind: 'ok', text: synced, songs };
 }

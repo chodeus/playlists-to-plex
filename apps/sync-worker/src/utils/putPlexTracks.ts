@@ -10,7 +10,9 @@ import { PlaylistItem } from "@spotify-to-plex/plex-helpers/PlaylistItem";
 import { PlexConnection } from "@spotify-to-plex/plex-helpers/utils/plexSettingsFor";
 import { addPlaylist } from "@spotify-to-plex/plex-config/functions/addPlaylist";
 
+/** Writes the playlist in Plex. Gives how many of the tracks Plex refused: the playlist then misses them. */
 export async function putPlexPlaylist(settings: PlexConnection, id: string, plexPlaylist: Playlist | undefined | null, plexTracks: PlaylistItem[], title: string, thumb: string) {
+    let refused: string[] = [];
     const [firstItem] = plexTracks;
     if (firstItem) {
         if (plexPlaylist) {
@@ -20,7 +22,7 @@ export async function putPlexPlaylist(settings: PlexConnection, id: string, plex
             const unchanged = current.length == plexTracks.length && current.every((key, index) => key == plexTracks[index]?.key);
             if (!unchanged) {
                 await removeItemsFromPlaylist(settings, plexPlaylist.ratingKey, []);
-                logRefused(await addItemsToPlaylist(settings, plexPlaylist.ratingKey, plexTracks));
+                refused = await addItemsToPlaylist(settings, plexPlaylist.ratingKey, plexTracks);
             }
 
             if (plexPlaylist.title != title && title)
@@ -38,7 +40,7 @@ export async function putPlexPlaylist(settings: PlexConnection, id: string, plex
             // Recorded before the adds, so a failed add cannot leave a playlist the next sync creates again
             await addPlaylist({ type: 'playlist', id, plex: playlistId });
             // storePlaylist already added the first track
-            logRefused(await addItemsToPlaylist(settings, playlistId, plexTracks.slice(1)));
+            refused = await addItemsToPlaylist(settings, playlistId, plexTracks.slice(1));
 
             try {
                 await putPlaylistPoster(settings, playlistId, thumb)
@@ -47,6 +49,10 @@ export async function putPlexPlaylist(settings: PlexConnection, id: string, plex
             }
         }
     }
+
+    logRefused(refused);
+
+    return refused.length;
 }
 
 function logRefused(keys: string[]) {

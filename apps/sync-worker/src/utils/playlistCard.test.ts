@@ -112,7 +112,7 @@ test('a source that did not sync says why, and only what was added while the las
 test('a playlist set to stop once Plex has every song says so when it has, and not before', () => {
     const last = { synced_at: at(2026, 11, 21, 3, 2), songs: 50, found: 50 };
     const stopping = { sync: true, stop_when_complete: true };
-    expect(status(last, stopping)).toEqual({ kind: 'ok', text: 'Complete, automatic sync stopped', detail: 'Synced 21 Dec, 03:02. Sync now reads the playlist again.', songs: 'All 50 songs found' });
+    expect(status(last, stopping)).toEqual({ kind: 'ok', text: 'Complete', detail: 'Synced 21 Dec, 03:02. Set to stop its automatic sync once Plex has every song. Sync now reads the playlist again.', songs: 'All 50 songs found' });
     expect(status({ ...last, found: 49 }, stopping).text).toBe('Synced 21 Dec, 03:02');
     expect(status(last, { sync: true }).text).toBe('Synced 21 Dec, 03:02');
     // Cut to its first tracks: all of those in Plex is not the whole playlist

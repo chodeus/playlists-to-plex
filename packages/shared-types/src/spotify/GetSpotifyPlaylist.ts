@@ -14,5 +14,7 @@ export type GetSpotifyPlaylist = {
     source?: 'listenbrainz' | 'applemusic';
     /** Set when the source lists only the playlist's first tracks: how many it lists. */
     first_tracks?: number;
+    /** Set when the source counts more tracks than it lists, with no more to follow: some of the playlist was not read. */
+    incomplete?: boolean;
     tracks: Track[];
 };

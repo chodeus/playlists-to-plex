@@ -77,7 +77,7 @@ describe('playlist sync into a Plex collection', () => {
         expect(plex.playlists.size).toBe(0);
         expect(read('collections.json').data).toEqual([{ id: 'p1', plex: '900' }]);
         expect(plex.sorts.get('900')).toBe('1');
-        expect(errorOf('p1')).toBeUndefined();
+        expect([errorOf('p1'), typeof read('playlists_sync_state.json').p1.written]).toEqual([undefined, 'object']);
     });
 
     it('fills a 250-track playlist in requests Plex accepts', async () => {
@@ -277,7 +277,7 @@ describe('playlist sync into a Plex collection', () => {
 
         await sync();
 
-        expect(errorOf('p1')).toBeUndefined();
+        expect([errorOf('p1'), read('playlists_sync_state.json').p1.written]).toEqual([undefined, undefined]);
         expect(membersOf(collectionsNamed('Mix')[0] ?? '')).toEqual(keys(2, 3));
         expect(console.log).toHaveBeenCalledWith('* Plex does not have 1 matched track(s): /library/metadata/1');
     });
@@ -399,7 +399,7 @@ describe('playlist sync into a Plex collection', () => {
 
         await sync();
 
-        expect(membersOf('900')).toEqual(keys(1, 3));
+        expect([membersOf('900'), read('playlists_sync_state.json').p1.written]).toEqual([keys(1, 3), undefined]);
         expect(console.log).toHaveBeenCalledWith('* Plex did not add 1 track(s) to the collection: /library/metadata/2');
     });
 
@@ -446,7 +446,7 @@ describe('collection sync through the real track cache and search', () => {
         plex.fail = (method, path) => method === 'GET' && (path === '/library/metadata/1' || path === '/hubs/search');
         await sync();
 
-        expect(errorOf('p1')).toBeUndefined();
+        expect([errorOf('p1'), read('playlists_sync_state.json').p1.written]).toEqual([undefined, undefined]);
         expect(members()).toEqual(keys(1, 2, 3));
         expect(playlistKeys()).toEqual([keys(1, 2, 3)]);
     });

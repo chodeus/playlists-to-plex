@@ -269,19 +269,15 @@ describe('syncPlaylists intervals', () => {
 });
 
 describe('syncPlaylists of a playlist set to stop once Plex has every song', () => {
-    // p2's one song, in Plex
-    const inPlex = () => { cachedLinks.push({ id: sp('fresh'), title: 'Fresh', artist: 'Artist', album: 'New', result: [{ id: '/library/metadata/1' }] }) };
+    const inPlex = () => { cachedLinks.push({ id: sp('fresh'), title: 'Fresh', artist: 'Artist', album: 'New', result: [{ id: '/library/metadata/1' }] }) }; // p2's one song, in Plex
     const synced = () => loadSpotifyData.mock.calls.map(([uri]) => uri);
     const complete = async (rest = {}) => ({ ...await stored([], Date.now() - 30 * DAY), songs: 1, found: 1, written: { target: 'playlist', title: 'p2', server: 'machine' }, ...rest });
-
     it('stops with the sync that finds them all, and keeps its state', async () => {
         inPlex();
         enrol({ id: 'p2', interval: '0', stop: true });
-
         await syncPlaylists(false);
         expect(readState().p2).toMatchObject({ songs: 1, found: 1 });
         const { synced_at: syncedAt } = readState().p2;
-
         await syncPlaylists(false);
         expect(synced()).toEqual(['spotify:playlist:p2']);
         expect(readState().p2.synced_at).toBe(syncedAt);
@@ -300,21 +296,25 @@ describe('syncPlaylists of a playlist set to stop once Plex has every song', () 
         saveState({ p2: await complete() });
         loadSpotifyData.mockResolvedValueOnce(null);
         await syncPlaylists(true);
-
         await syncPlaylists(false);
+        expect(synced()).toHaveLength(2);
+    });
+
+    it('goes on after a sync in which Plex refused a song', async () => {
+        inPlex();
+        enrol({ id: 'p2', interval: '0', stop: true });
+        vi.mocked(putPlexPlaylist).mockResolvedValueOnce(1);
+        await syncPlaylists(false).then(() => syncPlaylists(false));
         expect(synced()).toHaveLength(2);
     });
 
     it('is read again by a forced sync, and syncs on its own again when a song is missing then', async () => {
         enrol({ id: 'p2', interval: '0', stop: true });
         saveState({ p2: await complete() });
-
         await syncPlaylists(false);
         expect(synced()).toEqual([]);
-
         await syncPlaylists(true);
         expect(readState().p2).toMatchObject({ songs: 1, found: 0 });
-
         await syncPlaylists(false);
         expect(synced()).toHaveLength(2);
     });

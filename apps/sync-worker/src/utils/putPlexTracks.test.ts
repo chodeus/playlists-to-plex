@@ -81,6 +81,18 @@ describe('putPlexPlaylist', () => {
     });
 
     // A Plex that goes away mid-add must not leave an unrecorded playlist for the next sync to create again
+    it('gives how many tracks Plex refused, for a rewritten and for a new playlist, and none for one it left alone', async () => {
+        keysMock.mockResolvedValue(keys('9'));
+        addMock.mockResolvedValue(keys('2'));
+
+        expect(await putPlexPlaylist(plex, 'p', playlist, [matched('1'), matched('2')], 'Playlist', '')).toBe(1);
+        expect(await putPlexPlaylist(plex, 'p', null, [matched('1'), matched('2')], 'Playlist', '')).toBe(1);
+
+        keysMock.mockResolvedValue(keys('1', '2'));
+        expect(await putPlexPlaylist(plex, 'p', playlist, [matched('1'), matched('2')], 'Playlist', '')).toBe(0);
+        expect(await putPlexPlaylist(plex, 'p', playlist, [], 'Playlist', '')).toBe(0);
+    });
+
     it('records a new playlist before adding its tracks', async () => {
         addMock.mockRejectedValue(new Error('connect ECONNREFUSED'));
 

@@ -13,6 +13,7 @@ import { loadExternalPlaylist } from "@spotify-to-plex/shared-utils/sources/load
 import { putPlexPlaylist } from "../utils/putPlexTracks";
 import { putPlexCollection } from "../utils/putPlexCollection";
 import { plexItemsFor } from "../utils/plexItemsFor";
+import { wroteWholeList } from "../utils/wroteWholeList";
 import { plexTargetOf } from "@spotify-to-plex/shared-types/spotify/PlexTargets";
 import { plexSettingsForUser, withPlexConnection } from "@spotify-to-plex/plex-helpers/utils/plexSettingsFor";
 import { claimItemPlaylist } from "@spotify-to-plex/plex-helpers/playlist/claimItemPlaylist";
@@ -177,11 +178,12 @@ async function runPlaylists(due: DueCheck, thisRun: ReturnType<typeof syncRun>) 
                 // Put plex playlist
                 ////////////
                 // As the Spotify user's Plex Home user when one is set: playlists are per Plex account
+                let refused = 0;
                 if (plexTarget !== 'collection') {
                     await withPlexConnection(() => plexSettingsForUser(user), async plexConnection => {
                         // Read again on a retry: the first run may have stored the playlist it created
                         const plexPlaylist = await claimItemPlaylist(plexConnection, id)
-                        await putPlexPlaylist(plexConnection, id, plexPlaylist, items, plexTitle, data.image)
+                        refused = await putPlexPlaylist(plexConnection, id, plexPlaylist, items, plexTitle, data.image) ?? 0
                     })
                 }
 
@@ -200,11 +202,12 @@ async function runPlaylists(due: DueCheck, thisRun: ReturnType<typeof syncRun>) 
 
                 // As the server owner, whatever the Plex Home user: a collection belongs to the library, not to one user.
                 // Before the record, so a failed collection is not recorded as a sync, like a failed playlist
-                if (plexTarget !== 'playlist')
-                    await putPlexCollection(await plexSettingsForUser(), id, items.map(({ key }) => key), plexTitle, data.image)
+                const unplaced = plexTarget === 'playlist' ? 0 : await putPlexCollection(await plexSettingsForUser(), id, items.map(({ key }) => key), plexTitle, data.image)
 
                 const counts = { first_tracks: external?.first_tracks, songs: data.tracks.length, found: items.length }
-                syncState.record(id, await missingListsFor(missingTracks), counts, writtenFor(item, server))
+                // What it made in Plex is recorded only for a sync that can stop the playlist: one that left a song out has to be followed by another
+                const whole = wroteWholeList(result, standIns, { refused, unplaced, unlisted: !!external?.incomplete })
+                syncState.record(id, await missingListsFor(missingTracks), counts, whole ? writtenFor(item, server) : undefined)
 
                 /////////////////////////////
                 // Store logs

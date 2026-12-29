@@ -49,7 +49,8 @@ export async function getAppleMusicPlaylist(storefront: string, id: string): Pro
         owner: text(list<Link>(header.subtitleLinks)[0]?.title),
         image: artworkUrl(header.artwork) ?? read[0]?.cover ?? '',
         tracks: read.map(({ track }) => track),
-        ...(more ? { first_tracks: rows.length } : {})
+        ...(more ? { first_tracks: rows.length } : {}),
+        ...(!more && counted > rows.length ? { incomplete: true } : {})
     };
 }
 

@@ -142,6 +142,8 @@ describe('getAppleMusicPlaylist', () => {
 
         expect(playlist.tracks.map(track => track.title)).toEqual(['Housewife', 'Animal']);
         expect(playlist).not.toHaveProperty('first_tracks');
+        // Marked, so that a sync of it never counts as one of the whole playlist
+        expect(playlist.incomplete).toBe(true);
         expect(vi.mocked(console.log).mock.calls).toEqual([[`Apple Music counts 3 tracks in playlist ${PLAYLIST}, and its page lists 2`]]);
     });
 
