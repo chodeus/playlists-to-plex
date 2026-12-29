@@ -34,7 +34,7 @@ jobs:
       security-events: write
     # Pin to an immutable SHA and roll it by hand: Renovate is disabled for
     # chodeus-ops pins, and @main would run every new commit with a write token.
-    uses: chodeus/chodeus-ops/.github/workflows/docker-build.yml@e1d5e6c9b7e2a1f30b1f1cdf3fd6752f2c31333c # main
+    uses: chodeus/chodeus-ops/.github/workflows/docker-build.yml@163946e548df0352a4738ba6f8886fd8ec8e643f # main
     with:
       image_name: playlists-to-plex
       push: ${{ github.event_name != 'pull_request' }}
@@ -52,7 +52,7 @@ jobs:
     if: always() && github.event_name != 'pull_request'
     needs: [stamp, build]
     permissions: {}
-    uses: chodeus/chodeus-ops/.github/workflows/notify-discord.yml@e1d5e6c9b7e2a1f30b1f1cdf3fd6752f2c31333c # main
+    uses: chodeus/chodeus-ops/.github/workflows/notify-discord.yml@163946e548df0352a4738ba6f8886fd8ec8e643f # main
     with:
       event_type: build
       status: ${{ needs.build.result == 'success' && 'success' || 'failure' }}
