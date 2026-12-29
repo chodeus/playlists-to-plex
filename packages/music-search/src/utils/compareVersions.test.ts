@@ -138,9 +138,9 @@ describe('versionsMatch', () => {
         expect(match('Paper Lanterns – Other Remix', 'Paper Lanterns - Other Remix')).toBe(true);
     });
 
-    describe('at another length', () => {
+    describe('not of the same length', () => {
         const matchAtOtherLength = (a: string, b: string) => {
-            const [there, back] = [versionsMatch(a, b, FILTER_OUT_WORDS, [], true).match, versionsMatch(b, a, FILTER_OUT_WORDS, [], true).match];
+            const [there, back] = [versionsMatch(a, b, FILTER_OUT_WORDS, [], false).match, versionsMatch(b, a, FILTER_OUT_WORDS, [], false).match];
             expect(back).toBe(there);
 
             return there;
@@ -149,10 +149,11 @@ describe('versionsMatch', () => {
         it.each([
             ["Breathe (Don't Go)", "Don't Go"],
             ['Breathe (Dont Go)', "Don't Go"],
-            ["Breathe - Don't Go", "Don't Go"],
             ["Breathe (Don't Go)", "Don't Go - Radio Edit"],
             ["Breathe (Don't Go)", "Don't Go Radio Edit"],
             ["Don't Stop (Don't Go)", "Don't Go"],
+            ["Go (Don't Go)", "Don't Go"],
+            ['Stay (Please Stay)', 'Please Stay'],
             ['Breathe (Salt & Pepper)', 'Salt & Pepper'],
             ['Breathe (Intro)', 'Intro'],
             ['Breathe (Radio Edit)', 'Radio'],
@@ -168,7 +169,12 @@ describe('versionsMatch', () => {
             ['The Island, Pt. II: Dusk', 'The Island, Pt. II (Dusk)'],
             ['Feel for You VIP', 'Feel for You - VIP'],
             ['Paper Lanterns (Paper Lanterns Original Mix)', 'Paper Lanterns'],
+            ['Paper Lanterns Remastered (Paper Lanterns Original Mix)', 'Paper Lanterns'],
             ['03 - Paper Lanterns', 'Paper Lanterns'],
+            ['1-03 - Paper Lanterns', 'Paper Lanterns'],
+            ['A1 - Paper Lanterns', 'Paper Lanterns'],
+            ["Artist - Don't Go", "Don't Go"],
+            ['Act I Scene Five - Paper Lanterns', 'Paper Lanterns'],
             ['[Untitled]', 'Untitled'],
             ['桜流し (Sakura Nagashi)', 'Sakura Nagashi'],
             ['Sakura Nagashi (桜流し)', '桜流し']

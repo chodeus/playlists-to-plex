@@ -143,16 +143,22 @@ function yearsAgree(a: string, b: string, filterOutWords: string[]) {
     return titleYears(a, filterOutWords).every(appearsIn(b)) && titleYears(b, filterOutWords).every(appearsIn(a));
 }
 
+/** The text in each pair of brackets, and the title without them. */
+function splitBrackets(title: string) {
+    const brackets = [...title.matchAll(BRACKETED)].map(match => match[1] ?? match[2] ?? match[3] ?? '');
+
+    return { name: title.replace(BRACKETED, ' '), brackets };
+}
+
 /** A title's name apart from its qualifiers: what stands in brackets, and behind a dash. */
 function splitTitle(title: string) {
-    const qualifiers = [...title.matchAll(BRACKETED)].map(match => match[1] ?? match[2] ?? match[3] ?? '');
-    const name = title.replace(BRACKETED, ' ');
+    const { name, brackets } = splitBrackets(title);
     const trailing = TRAILING_DASH.exec(name);
     // What precedes the dash being a track number makes this a tag, not a version
     if (!trailing?.[1] || TRACK_NUMBER.test(name.slice(0, trailing.index)))
-        return { name, qualifiers };
+        return { name, qualifiers: brackets };
 
-    return { name: name.slice(0, trailing.index), qualifiers: [...qualifiers, trailing[1]] };
+    return { name: name.slice(0, trailing.index), qualifiers: [...brackets, trailing[1]] };
 }
 
 /** Whether a text has all the words, their punctuation read as a space or as nothing: "Don't" is in "Dont" and in "Don-t". */
@@ -172,13 +178,17 @@ function titleStatesVersion(title: string, version: string) {
     return !!version && hasWordsOf(splitTitle(title).name, version);
 }
 
-/** Whether a title's whole name is no more than a qualifier of another name: "Don't Go" in "Breathe (Don't Go)". */
-function isQualifierOfAnotherName(title: string, other: string, filterOutWords: string[]) {
+/**
+ * Whether a title's whole name only stands in the brackets of another name:
+ * "Don't Go" in "Breathe (Don't Go)". Not behind a dash, where a tag puts the
+ * song's own name: "Artist - Don't Go", "A1 - Don't Go".
+ */
+function isInBracketsOfAnotherName(title: string, other: string, filterOutWords: string[]) {
+    const { name: otherName, brackets } = splitBrackets(other);
     const name = withoutWords(splitTitle(title).name, filterOutWords);
-    const { name: otherName, qualifiers } = splitTitle(other);
 
     // A name in another script has no plain words, so it says nothing here
-    return !!plainWords(name) && hasWordsOf(qualifiers.join(' '), name) && !hasWordsOf(title, otherName);
+    return !!plainWords(name) && !!plainWords(otherName) && hasWordsOf(brackets.join(' '), name) && !hasWordsOf(otherName, name);
 }
 
 /** A title without its qualifiers: "Song (Radio Edit)" and "Song - Radio Edit" are both "song". */
@@ -227,14 +237,14 @@ export function extractVersion(title: string, filterOutWords: string[], credits:
  * credits: the candidate is what is on trial here, so letting its artist tag
  * vouch for a qualifier lets "Return of the Mack (Mark Morrison vs. Bad
  * Royale)" pass as a credit. Takes its noise words as an argument - callers
- * outside a search have no music-search state set yet. `lengthsDiffer` says the
- * two songs are not equally long: then "Breathe (Don't Go)" is not "Don't Go".
+ * outside a search have no music-search state set yet. Without `sameLength`,
+ * "Breathe (Don't Go)" is not "Don't Go".
  */
-export function versionsMatch(a: string, b: string, filterOutWords: string[], credits: string[] = [], lengthsDiffer = false) {
+export function versionsMatch(a: string, b: string, filterOutWords: string[], credits: string[] = [], sameLength = true) {
     const versionA = extractVersion(a, filterOutWords, credits);
     const versionB = extractVersion(b, filterOutWords, credits);
 
-    const isAnotherSong = lengthsDiffer && (isQualifierOfAnotherName(a, b, filterOutWords) || isQualifierOfAnotherName(b, a, filterOutWords));
+    const isAnotherSong = !sameLength && (isInBracketsOfAnotherName(a, b, filterOutWords) || isInBracketsOfAnotherName(b, a, filterOutWords));
 
     // Only one side bracketing the version is not a disagreement about it
     const match = !isAnotherSong && yearsAgree(a, b, filterOutWords) && (versionA === versionB
@@ -248,9 +258,9 @@ export function versionsMatch(a: string, b: string, filterOutWords: string[], cr
     return { match, contains, similarity: match ? 1 : 0 };
 }
 
-export function compareVersions(a?: string, b?: string, credits: string[] = [], lengthsDiffer = false) {
+export function compareVersions(a?: string, b?: string, credits: string[] = [], sameLength = true) {
     if (!a || !b)
         return { match: false, contains: false, similarity: 0 };
 
-    return versionsMatch(a, b, getState().musicSearchConfig?.textProcessing?.filterOutWords ?? [], credits, lengthsDiffer);
+    return versionsMatch(a, b, getState().musicSearchConfig?.textProcessing?.filterOutWords ?? [], credits, sameLength);
 }

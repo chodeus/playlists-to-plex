@@ -157,6 +157,12 @@ describe('a song with a name of its own and the wanted one in brackets, at anoth
         expect(search(song, [other], true).map(({ matching }) => [matching?.isMatchingApproach, matching?.version?.match])).toEqual([[false, false]]);
     });
 
+    it('is not the wanted one either when the wanted song has no length, under a rule that asks for none', () => {
+        useRules(['artist:match AND title:contains AND version:match']);
+        expect(search({ ...song, duration_ms: undefined }, [other])).toEqual([]);
+        expect(search({ ...song, duration_ms: 200_000 }, [other]).map(({ id }) => id)).toEqual(['other']);
+    });
+
     it('stays a match with the standard rules, which do not compare versions', () => {
         expect(search(song, [other]).map(({ id }) => id)).toEqual(['other']);
     });

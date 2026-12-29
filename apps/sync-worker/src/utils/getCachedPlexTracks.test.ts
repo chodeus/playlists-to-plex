@@ -65,18 +65,20 @@ describe('getCachedPlexTracks', () => {
         expect(JSON.parse(readFileSync(join(dir, 'track_links.json'), 'utf8'))[0].plex_id).toEqual([]);
     });
 
-    it('drops a link to another song with the wanted name in brackets, at another length', async () => {
-        writeLink({});
-        const wanted = { ...playlist, tracks: [{ ...playlist.tracks[0], title: "Don't Go" }] } as GetSpotifyPlaylist;
-        const linkedIds = async (duration_ms: number) => {
-            getByIdMock.mockResolvedValue({ id: '/library/metadata/1', title: "Breathe (Don't Go)", duration_ms });
-            const { result } = await getCachedPlexTracks(config, wanted);
+    it('drops a link to another song with the wanted name in brackets, unless both are the same length', async () => {
+        const linkedIds = async (inPlex: number, wanted?: number) => {
+            const tracks = [{ ...playlist.tracks[0], title: "Don't Go", duration_ms: wanted }];
+            writeLink({});
+            getByIdMock.mockResolvedValue({ id: '/library/metadata/1', title: "Breathe (Don't Go)", duration_ms: inPlex });
+            const { result } = await getCachedPlexTracks(config, { ...playlist, tracks } as GetSpotifyPlaylist);
 
             return result.flatMap(item => item.result.map(track => track.id));
         };
 
-        expect(await linkedIds(200_000)).toEqual(['/library/metadata/1']);
-        expect(await linkedIds(160_000)).toEqual([]);
+        expect(await linkedIds(200_000, 200_000)).toEqual(['/library/metadata/1']);
+        expect(await linkedIds(160_000, 200_000)).toEqual([]);
+        // ListenBrainz and Apple Music give some songs without a length
+        expect(await linkedIds(200_000)).toEqual([]);
     });
 
     it('drops an ISRC-matched link whose duration contradicts the track', async () => {
