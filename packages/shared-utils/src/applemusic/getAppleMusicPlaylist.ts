@@ -50,7 +50,8 @@ export async function getAppleMusicPlaylist(storefront: string, id: string): Pro
         image: artworkUrl(header.artwork) ?? read[0]?.cover ?? '',
         tracks: read.map(({ track }) => track),
         ...(more ? { first_tracks: rows.length } : {}),
-        ...(!more && counted > rows.length ? { incomplete: true } : {})
+        // Also for a row that is listed and could not be read: the songs that were read are then not all of them
+        ...(!more && (counted > rows.length || read.length < rows.length) ? { incomplete: true } : {})
     };
 }
 

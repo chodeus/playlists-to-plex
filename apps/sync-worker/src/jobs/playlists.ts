@@ -183,7 +183,7 @@ async function runPlaylists(due: DueCheck, thisRun: ReturnType<typeof syncRun>) 
                     await withPlexConnection(() => plexSettingsForUser(user), async plexConnection => {
                         // Read again on a retry: the first run may have stored the playlist it created
                         const plexPlaylist = await claimItemPlaylist(plexConnection, id)
-                        refused = await putPlexPlaylist(plexConnection, id, plexPlaylist, items, plexTitle, data.image) ?? 0
+                        refused = await putPlexPlaylist(plexConnection, id, plexPlaylist, items, plexTitle, data.image)
                     })
                 }
 

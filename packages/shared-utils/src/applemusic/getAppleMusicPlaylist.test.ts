@@ -113,9 +113,9 @@ describe('getAppleMusicPlaylist', () => {
         const uploaded = { ...animal, contentDescriptor: descriptor('song', 'i.PkdZbmWTa3J4eM') };
         get.mockResolvedValue(playlistPage([video, { ...animal, title: ' ' }, { ...animal, title: 5 }, uploaded, null, solarEclipse], { ...header, trackCount: 6 }));
 
-        const { tracks } = await getAppleMusicPlaylist('us', PLAYLIST);
+        const { tracks, incomplete } = await getAppleMusicPlaylist('us', PLAYLIST);
 
-        expect(tracks.map(track => track.title)).toEqual(['Solar Eclipse']);
+        expect([tracks.map(track => track.title), incomplete]).toEqual([['Solar Eclipse'], true]);
         expect(vi.mocked(console.log).mock.calls).toEqual([[`Apple Music gave no title or song id for 5 of the 6 tracks of playlist ${PLAYLIST}; left out`]]);
     });
 

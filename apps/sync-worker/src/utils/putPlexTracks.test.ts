@@ -81,15 +81,25 @@ describe('putPlexPlaylist', () => {
     });
 
     // A Plex that goes away mid-add must not leave an unrecorded playlist for the next sync to create again
-    it('gives how many tracks Plex refused, for a rewritten and for a new playlist, and none for one it left alone', async () => {
-        keysMock.mockResolvedValue(keys('9'));
+    it('gives how many tracks the playlist misses after it, for a rewritten and for a new playlist, and none for one it left alone', async () => {
+        const both = [matched('1'), matched('2')];
+        // Refused by Plex; the playlist read back holds the other
+        keysMock.mockResolvedValueOnce(keys('9')).mockResolvedValue(keys('1'));
         addMock.mockResolvedValue(keys('2'));
+        expect(await putPlexPlaylist(plex, 'p', playlist, both, 'Playlist', '')).toBe(1);
+        expect(await putPlexPlaylist(plex, 'p', null, both, 'Playlist', '')).toBe(1);
 
-        expect(await putPlexPlaylist(plex, 'p', playlist, [matched('1'), matched('2')], 'Playlist', '')).toBe(1);
-        expect(await putPlexPlaylist(plex, 'p', null, [matched('1'), matched('2')], 'Playlist', '')).toBe(1);
+        // Taken with success and not added
+        addMock.mockResolvedValue([]);
+        expect(await putPlexPlaylist(plex, 'p', null, both, 'Playlist', '')).toBe(1);
 
-        keysMock.mockResolvedValue(keys('1', '2'));
-        expect(await putPlexPlaylist(plex, 'p', playlist, [matched('1'), matched('2')], 'Playlist', '')).toBe(0);
+        // Not known to hold them all when it cannot be read back
+        keysMock.mockRejectedValue(new Error('connect ECONNREFUSED'));
+        expect(await putPlexPlaylist(plex, 'p', null, both, 'Playlist', '')).toBe(1);
+
+        keysMock.mockReset().mockResolvedValue(keys('1', '2'));
+        expect(await putPlexPlaylist(plex, 'p', null, both, 'Playlist', '')).toBe(0);
+        expect(await putPlexPlaylist(plex, 'p', playlist, both, 'Playlist', '')).toBe(0);
         expect(await putPlexPlaylist(plex, 'p', playlist, [], 'Playlist', '')).toBe(0);
     });
 

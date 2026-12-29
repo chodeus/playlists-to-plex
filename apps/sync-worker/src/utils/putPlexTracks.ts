@@ -10,9 +10,10 @@ import { PlaylistItem } from "@spotify-to-plex/plex-helpers/PlaylistItem";
 import { PlexConnection } from "@spotify-to-plex/plex-helpers/utils/plexSettingsFor";
 import { addPlaylist } from "@spotify-to-plex/plex-config/functions/addPlaylist";
 
-/** Writes the playlist in Plex. Gives how many of the tracks Plex refused: the playlist then misses them. */
+/** Writes the playlist in Plex. Gives how many of the tracks the playlist misses after it: those Plex refused, and those it took without adding them. */
 export async function putPlexPlaylist(settings: PlexConnection, id: string, plexPlaylist: Playlist | undefined | null, plexTracks: PlaylistItem[], title: string, thumb: string) {
     let refused: string[] = [];
+    let written: string | undefined;
     const [firstItem] = plexTracks;
     if (firstItem) {
         if (plexPlaylist) {
@@ -23,6 +24,7 @@ export async function putPlexPlaylist(settings: PlexConnection, id: string, plex
             if (!unchanged) {
                 await removeItemsFromPlaylist(settings, plexPlaylist.ratingKey, []);
                 refused = await addItemsToPlaylist(settings, plexPlaylist.ratingKey, plexTracks);
+                written = plexPlaylist.ratingKey;
             }
 
             if (plexPlaylist.title != title && title)
@@ -41,6 +43,7 @@ export async function putPlexPlaylist(settings: PlexConnection, id: string, plex
             await addPlaylist({ type: 'playlist', id, plex: playlistId });
             // storePlaylist already added the first track
             refused = await addItemsToPlaylist(settings, playlistId, plexTracks.slice(1));
+            written = playlistId;
 
             try {
                 await putPlaylistPoster(settings, playlistId, thumb)
@@ -52,7 +55,21 @@ export async function putPlexPlaylist(settings: PlexConnection, id: string, plex
 
     logRefused(refused);
 
-    return refused.length;
+    return written === undefined ? 0 : Math.max(refused.length, await notHeld(settings, written, plexTracks));
+}
+
+// Plex can answer an add with success and leave the track out, as it does for a key it no longer has
+async function notHeld(settings: PlexConnection, playlistId: string, plexTracks: PlaylistItem[]) {
+    try {
+        const held = new Set(await getPlaylistItemKeys(settings, playlistId));
+
+        return new Set(plexTracks.map(({ key }) => key).filter(key => !held.has(key))).size;
+    } catch (_e) {
+        // The playlist is written all the same; only that it holds every track is not known
+        console.log(`* Could not read the playlist back`);
+
+        return 1;
+    }
 }
 
 function logRefused(keys: string[]) {

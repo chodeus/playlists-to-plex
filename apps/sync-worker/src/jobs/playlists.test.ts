@@ -29,7 +29,7 @@ vi.mock('@/helpers/errors/generateError', async () => import('../../../web/src/h
 vi.mock('../utils/loadSpotifyData', () => ({ loadSpotifyData }));
 vi.mock('../utils/getCachedPlexTracks', () => ({ getCachedPlexTracks: async () => ({ result: cachedLinks, add: vi.fn(), markChecked: vi.fn(), recheck: [], standIns: new Map(standIns) }) }));
 vi.mock('../utils/matchByIsrc', () => ({ matchByIsrc: async (_config: unknown, results: unknown) => results }));
-vi.mock('../utils/putPlexTracks', () => ({ putPlexPlaylist: vi.fn() }));
+vi.mock('../utils/putPlexTracks', () => ({ putPlexPlaylist: vi.fn(async () => 0) }));
 vi.mock('../utils/findMissingTidalTracks', () => ({ findMissingTidalTracks: async () => [] }));
 // Plex has none of the tracks, and answered no query for "Unasked"
 vi.mock('@spotify-to-plex/plex-music-search/functions/search', () => ({
@@ -352,7 +352,7 @@ describe('syncPlaylists with an Apple Music playlist', () => {
 
         appleMusic.mockRejectedValue(new Error('no answer'));
         const synced = readState()[APPLE].synced_at;
-        expect(await lastSyncs()).toEqual({ [APPLE]: { synced_at: synced, first_tracks: 1, songs: 1, found: 0 } });
+        expect(await lastSyncs()).toEqual({ [APPLE]: { synced_at: synced, first_tracks: 1, songs: 1, found: 0, whole: true } });
         await syncPlaylists(false);
         expect(await lastSyncs()).toEqual({ [APPLE]: { synced_at: synced, first_tracks: 1, songs: 1, found: 0, error: expect.stringContaining('Apple Music could not be read'), failed_at: expect.any(Number) } });
 
