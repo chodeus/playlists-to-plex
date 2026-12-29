@@ -138,6 +138,46 @@ describe('versionsMatch', () => {
         expect(match('Paper Lanterns – Other Remix', 'Paper Lanterns - Other Remix')).toBe(true);
     });
 
+    describe('at another length', () => {
+        const matchAtOtherLength = (a: string, b: string) => {
+            const [there, back] = [versionsMatch(a, b, FILTER_OUT_WORDS, [], true).match, versionsMatch(b, a, FILTER_OUT_WORDS, [], true).match];
+            expect(back).toBe(there);
+
+            return there;
+        };
+
+        it.each([
+            ["Breathe (Don't Go)", "Don't Go"],
+            ['Breathe (Dont Go)', "Don't Go"],
+            ["Breathe - Don't Go", "Don't Go"],
+            ["Breathe (Don't Go)", "Don't Go - Radio Edit"],
+            ["Breathe (Don't Go)", "Don't Go Radio Edit"],
+            ["Don't Stop (Don't Go)", "Don't Go"],
+            ['Breathe (Salt & Pepper)', 'Salt & Pepper'],
+            ['Breathe (Intro)', 'Intro'],
+            ['Breathe (Radio Edit)', 'Radio'],
+            ['Breathe (feat. Someone Blue)', 'Blue']
+        ])('takes "%s" and "%s" for two songs', (a, b) => {
+            expect(matchAtOtherLength(a, b)).toBe(false);
+            expect(match(a, b)).toBe(true);
+        });
+
+        it.each([
+            ['You (Really) Got Me', 'You Really Got Me'],
+            ['Where (U) At', 'Where (U) At'],
+            ['The Island, Pt. II: Dusk', 'The Island, Pt. II (Dusk)'],
+            ['Feel for You VIP', 'Feel for You - VIP'],
+            ['Paper Lanterns (Paper Lanterns Original Mix)', 'Paper Lanterns'],
+            ['03 - Paper Lanterns', 'Paper Lanterns'],
+            ['[Untitled]', 'Untitled'],
+            ['桜流し (Sakura Nagashi)', 'Sakura Nagashi'],
+            ['Sakura Nagashi (桜流し)', '桜流し']
+        ])('still takes "%s" and "%s" for one song', (a, b) => {
+            expect(match(a, b)).toBe(true);
+            expect(matchAtOtherLength(a, b)).toBe(true);
+        });
+    });
+
     it('treats a missing title as no answer rather than a match', () => {
         expect(versionsMatch('', 'Cinema (Skrillex Remix)', FILTER_OUT_WORDS).match).toBe(false);
     });

@@ -1,7 +1,6 @@
 import { getCachedTrackLinks } from "@spotify-to-plex/shared-utils/cache/getCachedTrackLink";
-import { durationSimilarity, durationsContradict } from "@spotify-to-plex/shared-utils/music/durationSimilarity";
+import { durationSimilarity, durationsContradict, durationsDiffer } from "@spotify-to-plex/shared-utils/music/durationSimilarity";
 import { versionsMatch } from "@spotify-to-plex/music-search/utils/compareVersions";
-import { hasNameInBrackets } from "@spotify-to-plex/music-search/utils/namesAnotherSong";
 import { Track as SpotifyTrack } from "@spotify-to-plex/shared-types/spotify/Track";
 import { TrackLink } from "@spotify-to-plex/shared-types/common/track";
 import { PlexTrack } from "@spotify-to-plex/plex-music-search/types/PlexTrack";
@@ -46,8 +45,8 @@ async function loadLinkedTracks(config: PlexMusicSearchConfig, trackLink: TrackL
             // titles have to be asked too - "REACT" cached against
             // "REACT - Culture Shock Remix". The search applies this to new
             // matches; without it here a link made before it never re-evaluates
-            const sameVersion = versionsMatch(metaData.title, title, filterOutWords, artists).match && !hasNameInBrackets(searchItem, metaData, filterOutWords);
-            if (!trackLink.manual && trackLink.plex_matched_by !== 'isrc' && !sameVersion) {
+            const lengthsDiffer = durationsDiffer(durationMs, metaData.duration_ms);
+            if (!trackLink.manual && trackLink.plex_matched_by !== 'isrc' && !versionsMatch(metaData.title, title, filterOutWords, artists, lengthsDiffer).match) {
                 console.log(`Dropping cached link for "${title}": version mismatch ("${metaData.title}")`);
                 continue;
             }
