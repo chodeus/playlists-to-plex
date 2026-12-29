@@ -65,7 +65,7 @@ All data is stored in `/app/config` - make sure to mount this as a volume for pe
 
 ### Image tags
 
-- `:latest` is the stable line.
+- `:latest` is the newest release.
 - `:nightly` has every merged change as soon as it lands, and can break.
 
 ### Moving from the old name

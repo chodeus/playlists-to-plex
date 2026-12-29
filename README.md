@@ -49,7 +49,7 @@ Open `http://[your-ip]:9030`. Compose, Unraid and the other settings are in the 
 
 | Tag | What it is |
 |---|---|
-| `:latest` | The stable line. |
+| `:latest` | The newest release. |
 | `:nightly` | Every merged change as soon as it lands. It can break. |
 
 ## Known limits

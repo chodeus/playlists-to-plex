@@ -1,8 +1,7 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["github>chodeus/chodeus-ops"],
+  "extends": ["github>chodeus/chodeus-ops", "github>chodeus/chodeus-ops:release-line"],
   "forkProcessing": "enabled",
-  "baseBranchPatterns": ["main", "nightly"],
   "packageRules": [
     {
       "description": "typescript-eslint 8 supports TypeScript below 6.1.0. Hold TypeScript there until a typescript-eslint release widens its peer range.",
@@ -10,23 +9,18 @@
       "allowedVersions": "<6.1.0"
     },
     {
-      "description": "Container updates: minor and patch updates of the Dockerfile's base image leave the all-non-major group, so main and nightly each take them in PRs of their own.",
-      "matchManagers": ["dockerfile"],
+      "description": "The scraper's Python packages and the pnpm overrides run in the image: fix(deps), which release-please cuts a release for. The type packages do not.",
+      "matchFileNames": ["apps/spotify-scraper/requirements.txt", "pnpm-workspace.yaml"],
+      "matchPackageNames": ["!@types/**"],
+      "semanticCommitType": "fix"
+    },
+    {
+      "description": "Their minor and patch updates go with the other fix(deps) ones, in the release-line preset's group.",
+      "matchFileNames": ["apps/spotify-scraper/requirements.txt", "pnpm-workspace.yaml"],
+      "matchPackageNames": ["!@types/**"],
       "matchUpdateTypes": ["minor", "patch"],
-      "groupName": null
-    },
-    {
-      "description": "On main, turns off the updates that are not the Dockerfile's: they land on nightly and reach main when nightly is promoted. Security fixes still open on both branches, because the preset's vulnerabilityAlerts forces them on.",
-      "matchBaseBranches": ["main"],
-      "matchManagers": ["!dockerfile"],
-      "enabled": false
-    },
-    {
-      "description": "A new major of the base image is not a refresh: it lands on nightly and reaches main when nightly is promoted.",
-      "matchBaseBranches": ["main"],
-      "matchManagers": ["dockerfile"],
-      "matchUpdateTypes": ["major"],
-      "enabled": false
+      "groupName": "app dependencies",
+      "groupSlug": "app-deps"
     }
   ]
 }
