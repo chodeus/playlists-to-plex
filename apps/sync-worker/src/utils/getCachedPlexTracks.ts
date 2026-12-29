@@ -26,7 +26,7 @@ function spreadStamp(spotifyId: string, now: number) {
 // contradicts the spotify track. Returns the ids worth keeping in the cache:
 // a rejected id is dropped, but an id we simply failed to load is kept -
 // plex being briefly unreachable is no reason to delete a good link.
-async function loadLinkedTracks(config: PlexMusicSearchConfig, trackLink: TrackLink, searchItem: SpotifyTrack, filterOutWords: string[]) {
+async function loadLinkedTracks(config: PlexMusicSearchConfig, trackLink: TrackLink, searchItem: SpotifyTrack, filterOutWords: string[], comparesVersions: boolean) {
     const tracks: PlexTrack[] = [];
     const keptIds: string[] = [];
     let failed = false;
@@ -45,7 +45,8 @@ async function loadLinkedTracks(config: PlexMusicSearchConfig, trackLink: TrackL
             // titles have to be asked too - "REACT" cached against
             // "REACT - Culture Shock Remix". The search applies this to new
             // matches; without it here a link made before it never re-evaluates
-            const sameLength = durationsAgree(durationMs, metaData.duration_ms);
+            // Rules that compare no versions find such a song again at any length, on every sync
+            const sameLength = !comparesVersions || durationsAgree(durationMs, metaData.duration_ms);
             if (!trackLink.manual && trackLink.plex_matched_by !== 'isrc' && !versionsMatch(metaData.title, title, filterOutWords, artists, sameLength).match) {
                 console.log(`Dropping cached link for "${title}": version mismatch ("${metaData.title}")`);
                 continue;
@@ -87,6 +88,7 @@ export async function getCachedPlexTracks(plexSearchConfig: PlexMusicSearchConfi
     // Read from the config rather than music-search state: the search that sets
     // that state runs after this, so on the first playlist it is still empty
     const filterOutWords = plexSearchConfig.musicSearchConfig?.textProcessing?.filterOutWords ?? [];
+    const comparesVersions = plexSearchConfig.musicSearchConfig?.matchFilters?.some(rule => /\bversion\s*:/.test(rule)) ?? false;
 
     for (let i = 0; i < data.tracks.length; i++) {
         const searchItem = data.tracks[i];
@@ -98,7 +100,7 @@ export async function getCachedPlexTracks(plexSearchConfig: PlexMusicSearchConfi
         if (!trackLink?.plex_id || trackLink.plex_id?.length == 0)
             continue;
 
-        const { tracks, keptIds, failed } = await loadLinkedTracks(plexSearchConfig, trackLink, searchItem, filterOutWords)
+        const { tracks, keptIds, failed } = await loadLinkedTracks(plexSearchConfig, trackLink, searchItem, filterOutWords, comparesVersions)
 
         // Flushed by the save() below - add() is not guaranteed to run this sync
         if (keptIds.length !== trackLink.plex_id.length) {

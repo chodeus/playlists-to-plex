@@ -9,6 +9,7 @@ vi.mock('@spotify-to-plex/plex-music-search/functions/getById', () => ({ getById
 
 const { getById } = await import('@spotify-to-plex/plex-music-search/functions/getById');
 const { getCachedPlexTracks } = await import('./getCachedPlexTracks');
+const { DEFAULT_MATCH_FILTERS, STRICT_MATCH_FILTERS } = await import('@spotify-to-plex/music-search/config/default-config');
 const { PlexItemMissingError } = await import('@spotify-to-plex/plex-music-search/utils/PlexItemMissingError');
 
 const getByIdMock = getById as unknown as Mock;
@@ -65,20 +66,27 @@ describe('getCachedPlexTracks', () => {
         expect(JSON.parse(readFileSync(join(dir, 'track_links.json'), 'utf8'))[0].plex_id).toEqual([]);
     });
 
-    it('drops a link to another song with the wanted name in brackets, unless both are the same length', async () => {
-        const linkedIds = async (inPlex: number, wanted?: number) => {
+    describe('a link to another song with the wanted name in brackets', () => {
+        const linkedIds = async (matchFilters: string[], inPlex: number, wanted?: number) => {
             const tracks = [{ ...playlist.tracks[0], title: "Don't Go", duration_ms: wanted }];
             writeLink({});
             getByIdMock.mockResolvedValue({ id: '/library/metadata/1', title: "Breathe (Don't Go)", duration_ms: inPlex });
-            const { result } = await getCachedPlexTracks(config, { ...playlist, tracks } as GetSpotifyPlaylist);
+            const { result } = await getCachedPlexTracks({ ...config, musicSearchConfig: { matchFilters } } as PlexMusicSearchConfig, { ...playlist, tracks } as GetSpotifyPlaylist);
 
             return result.flatMap(item => item.result.map(track => track.id));
         };
 
-        expect(await linkedIds(200_000, 200_000)).toEqual(['/library/metadata/1']);
-        expect(await linkedIds(160_000, 200_000)).toEqual([]);
-        // ListenBrainz and Apple Music give some songs without a length
-        expect(await linkedIds(200_000)).toEqual([]);
+        it('is dropped with the strict rules, unless both are the same length', async () => {
+            expect(await linkedIds(STRICT_MATCH_FILTERS, 200_000, 200_000)).toEqual(['/library/metadata/1']);
+            expect(await linkedIds(STRICT_MATCH_FILTERS, 160_000, 200_000)).toEqual([]);
+            // ListenBrainz and Apple Music give some songs without a length
+            expect(await linkedIds(STRICT_MATCH_FILTERS, 200_000)).toEqual([]);
+        });
+
+        it('stays with the standard rules, whose search would find it again on every sync', async () => {
+            expect(await linkedIds(DEFAULT_MATCH_FILTERS, 160_000, 200_000)).toEqual(['/library/metadata/1']);
+            expect(await linkedIds(DEFAULT_MATCH_FILTERS, 200_000)).toEqual(['/library/metadata/1']);
+        });
     });
 
     it('drops an ISRC-matched link whose duration contradicts the track', async () => {

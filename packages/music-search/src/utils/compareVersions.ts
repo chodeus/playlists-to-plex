@@ -24,6 +24,9 @@ const ACT_SEPARATOR = /\s*(?:&|\+|,|\/|\bvs\.?|\bversus\b|\bx\b)\s*/;
 // removed whole rather than leaving a bare "mix" behind
 const STRUCTURAL = ['digital album version', 'album version', 'bonus track', 'main mix', 'radio mix', 'main', 'deluxe', 'explicit', 'clean', 'mono', 'stereo', 'version'];
 
+// plainWords() reads nothing, or only a stray "feat" or digit, of a name with such a letter
+const OTHER_SCRIPT = /[^\P{L}\p{Script=Latin}]/u;
+
 // A fragment shorter than this carries no version meaning on its own
 const MIN_QUALIFIER_LENGTH = 3;
 
@@ -187,8 +190,10 @@ function isInBracketsOfAnotherName(title: string, other: string, filterOutWords:
     const { name: otherName, brackets } = splitBrackets(other);
     const name = withoutWords(splitTitle(title).name, filterOutWords);
 
-    // A name in another script has no plain words, so it says nothing here
-    return !!plainWords(name) && !!plainWords(otherName) && hasWordsOf(brackets.join(' '), name) && !hasWordsOf(otherName, name);
+    // A name in another script says nothing here: its brackets hold the same name in Latin letters
+    const isReadable = (text: string) => !!plainWords(text) && !OTHER_SCRIPT.test(text);
+
+    return isReadable(name) && isReadable(otherName) && hasWordsOf(brackets.join(' '), name) && !hasWordsOf(otherName, name);
 }
 
 /** A title without its qualifiers: "Song (Radio Edit)" and "Song - Radio Edit" are both "song". */

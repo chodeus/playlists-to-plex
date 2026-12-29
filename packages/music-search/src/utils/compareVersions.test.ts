@@ -177,7 +177,9 @@ describe('versionsMatch', () => {
             ['Act I Scene Five - Paper Lanterns', 'Paper Lanterns'],
             ['[Untitled]', 'Untitled'],
             ['桜流し (Sakura Nagashi)', 'Sakura Nagashi'],
-            ['Sakura Nagashi (桜流し)', '桜流し']
+            ['Sakura Nagashi (桜流し)', '桜流し'],
+            ['千本桜 feat. 初音ミク (Senbonzakura)', 'Senbonzakura'],
+            ['03 アイドル (Idol Song)', 'Idol Song']
         ])('still takes "%s" and "%s" for one song', (a, b) => {
             expect(match(a, b)).toBe(true);
             expect(matchAtOtherLength(a, b)).toBe(true);
