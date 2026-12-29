@@ -134,3 +134,36 @@ describe('with the strict rules', () => {
         expect(search(unknown, [otherSong, longerName, otherArtist])).toEqual([]);
     });
 });
+
+it('finds a song whose whole name is the bracket of its title in Plex: strict', () => {
+    useRules(STRICT_MATCH_FILTERS);
+    const song = { id: 'wanted', artist: 'Eamon', title: "I Don't Want You Back", album: "I Don't Want You Back", duration_ms: 225_066 };
+    const inPlex = { ...song, id: 'the song', title: "F**k It (I Don't Want You Back)", duration_ms: 225_093 };
+    const remix = { ...inPlex, id: 'a remix', title: "F**k It (I Don't Want You Back) (Club Mix)" };
+    const other = { ...inPlex, id: 'other song', title: 'I Want You So Bad', duration_ms: 210_600 };
+
+    expect(search(song, [other, remix, inPlex]).map(({ id }) => id)).toEqual(['the song']);
+});
+
+describe('a song with a name of its own and the wanted one in brackets, at another length', () => {
+    const song = { id: 'wanted', artist: 'Artist', title: "Don't Go", duration_ms: 260_000 };
+    const other = { id: 'other', artist: 'Artist', title: "Breathe (Don't Go)", duration_ms: 200_000 };
+
+    it('is not the wanted one with the strict rules, with an apostrophe or without', () => {
+        useRules(STRICT_MATCH_FILTERS);
+        expect(search(song, [other])).toEqual([]);
+        expect(search({ ...song, title: 'Intro' }, [{ ...other, title: 'Other Song (Intro)' }])).toEqual([]);
+        // The page that tests one song says the same
+        expect(search(song, [other], true).map(({ matching }) => [matching?.isMatchingApproach, matching?.version?.match])).toEqual([[false, false]]);
+    });
+
+    it('is not the wanted one either when the wanted song has no length, under a rule that asks for none', () => {
+        useRules(['artist:match AND title:contains AND version:match']);
+        expect(search({ ...song, duration_ms: undefined }, [other])).toEqual([]);
+        expect(search({ ...song, duration_ms: 200_000 }, [other]).map(({ id }) => id)).toEqual(['other']);
+    });
+
+    it('stays a match with the standard rules, which do not compare versions', () => {
+        expect(search(song, [other]).map(({ id }) => id)).toEqual(['other']);
+    });
+});

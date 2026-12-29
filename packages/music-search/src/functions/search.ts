@@ -1,7 +1,7 @@
 import { Track } from "../types/Track";
 import { compareTitles } from '@spotify-to-plex/shared-utils/music/compareTitles';
 import { namesGuests, removeFeaturing, withoutGuests } from '@spotify-to-plex/shared-utils/music/removeFeaturing';
-import { durationSimilarity } from '@spotify-to-plex/shared-utils/music/durationSimilarity';
+import { durationsAgree, durationSimilarity } from '@spotify-to-plex/shared-utils/music/durationSimilarity';
 import { compareVersions } from "../utils/compareVersions";
 import { isWantedEdit } from "../utils/isWantedEdit";
 import { namesAnotherSong } from "../utils/namesAnotherSong";
@@ -20,6 +20,7 @@ export function search(find: Track, options: Track[], analyze: boolean = false) 
         .map(item => {
             const hasBothDurations = !!(find.duration_ms && item.duration_ms);
             const similarity = durationSimilarity(find.duration_ms, item.duration_ms);
+            const sameLength = durationsAgree(find.duration_ms, item.duration_ms);
 
             const matching = {
                 album: compareTitles(item.album, find.album, true),
@@ -28,7 +29,7 @@ export function search(find: Track, options: Track[], analyze: boolean = false) 
                 artistWithTitle: compareTitles(item.title, `${find.artist} ${find.title}`, true),
                 artist: compareTitles(item.artist, find.artist, true),
                 alternativeArtist: compareTitles(removeFeaturing(item.artist), find.artist, true),
-                version: compareVersions(item.originalTitle ?? item.title, find.originalTitle ?? find.title, find.artists ?? [find.artist]),
+                version: compareVersions(item.originalTitle ?? item.title, find.originalTitle ?? find.title, find.artists ?? [find.artist], sameLength),
                 duration: { similarity, available: hasBothDurations, wantedKnown: !!find.duration_ms },
             };
 

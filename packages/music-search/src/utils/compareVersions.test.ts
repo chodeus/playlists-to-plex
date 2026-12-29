@@ -40,6 +40,13 @@ describe('versionsMatch', () => {
             expect(match('The Island, Pt. II: Dusk', 'The Island, Pt. II (Dusk)', ['Pendulum'])).toBe(true);
             expect(match('The Island, Pt. I: Dawn', 'The Island, Pt. I (Dawn)', ['Pendulum'])).toBe(true);
             expect(match('Feel for You VIP', 'Feel for You - VIP', ['Bladerunner'])).toBe(true);
+            expect(match('Feel for You-VIP', 'Feel for You - VIP', ['Bladerunner'])).toBe(true);
+        });
+
+        it('reads a word with an apostrophe or a hyphen the same inside the brackets and outside', () => {
+            expect(match("F**k It (I Don't Want You Back)", "I Don't Want You Back", ['Eamon'])).toBe(true);
+            expect(match("I Don't Want You Back", 'F**k It (I Don’t Want You Back)', ['Eamon'])).toBe(true);
+            expect(match('Paper Lanterns Lo-Fi Mix', 'Paper Lanterns (Lo-Fi Mix)')).toBe(true);
         });
 
         // A year in one title's qualifier is not a year the other adds to the name
@@ -80,6 +87,7 @@ describe('versionsMatch', () => {
         it('rejects the original offered for a remix', () => {
             expect(match('Swimming Pools (Drank) (Black Hippy remix)', 'Swimming Pools (Drank)', ['Kendrick Lamar'])).toBe(false);
             expect(match('Tipsy (clean)', 'Tipsy - Club Mix', ['J-Kwon'])).toBe(false);
+            expect(match("F**k It (I Don't Want You Back) (Club Mix)", "I Don't Want You Back", ['Eamon'])).toBe(false);
         });
 
         // The remixer is usually credited on the track too, so a credit has to be
@@ -128,6 +136,54 @@ describe('versionsMatch', () => {
     it('reads a version set apart by an en or em dash, as Plex tags write it', () => {
         expect(match('Paper Lanterns – Other Remix', 'Paper Lanterns')).toBe(false);
         expect(match('Paper Lanterns – Other Remix', 'Paper Lanterns - Other Remix')).toBe(true);
+    });
+
+    describe('not of the same length', () => {
+        const matchAtOtherLength = (a: string, b: string) => {
+            const [there, back] = [versionsMatch(a, b, FILTER_OUT_WORDS, [], false).match, versionsMatch(b, a, FILTER_OUT_WORDS, [], false).match];
+            expect(back).toBe(there);
+
+            return there;
+        };
+
+        it.each([
+            ["Breathe (Don't Go)", "Don't Go"],
+            ['Breathe (Dont Go)', "Don't Go"],
+            ["Breathe (Don't Go)", "Don't Go - Radio Edit"],
+            ["Breathe (Don't Go)", "Don't Go Radio Edit"],
+            ["Don't Stop (Don't Go)", "Don't Go"],
+            ["Go (Don't Go)", "Don't Go"],
+            ['Stay (Please Stay)', 'Please Stay'],
+            ['Breathe (Salt & Pepper)', 'Salt & Pepper'],
+            ['Breathe (Intro)', 'Intro'],
+            ['Breathe (Radio Edit)', 'Radio'],
+            ['Breathe (feat. Someone Blue)', 'Blue']
+        ])('takes "%s" and "%s" for two songs', (a, b) => {
+            expect(matchAtOtherLength(a, b)).toBe(false);
+            expect(match(a, b)).toBe(true);
+        });
+
+        it.each([
+            ['You (Really) Got Me', 'You Really Got Me'],
+            ['Where (U) At', 'Where (U) At'],
+            ['The Island, Pt. II: Dusk', 'The Island, Pt. II (Dusk)'],
+            ['Feel for You VIP', 'Feel for You - VIP'],
+            ['Paper Lanterns (Paper Lanterns Original Mix)', 'Paper Lanterns'],
+            ['Paper Lanterns Remastered (Paper Lanterns Original Mix)', 'Paper Lanterns'],
+            ['03 - Paper Lanterns', 'Paper Lanterns'],
+            ['1-03 - Paper Lanterns', 'Paper Lanterns'],
+            ['A1 - Paper Lanterns', 'Paper Lanterns'],
+            ["Artist - Don't Go", "Don't Go"],
+            ['Act I Scene Five - Paper Lanterns', 'Paper Lanterns'],
+            ['[Untitled]', 'Untitled'],
+            ['桜流し (Sakura Nagashi)', 'Sakura Nagashi'],
+            ['Sakura Nagashi (桜流し)', '桜流し'],
+            ['千本桜 feat. 初音ミク (Senbonzakura)', 'Senbonzakura'],
+            ['03 アイドル (Idol Song)', 'Idol Song']
+        ])('still takes "%s" and "%s" for one song', (a, b) => {
+            expect(match(a, b)).toBe(true);
+            expect(matchAtOtherLength(a, b)).toBe(true);
+        });
     });
 
     it('treats a missing title as no answer rather than a match', () => {

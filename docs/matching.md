@@ -45,7 +45,7 @@ Going back to v1.0.107 or earlier? Click **Use Standard** first. Those versions 
 
 **Length, on every rule.** An exact copy scores 99% or more, and a radio edit against the album version about 80 to 90%. An extended mix is usually below 65%, and is refused. Some ListenBrainz and Apple Music songs come without a length. The rules that ask for the exact title then skip this check, and the others find nothing.
 
-**Version, on every rule.** Two remixes can be equally long, so this compares what the titles say. Featured artists, the words in your Text processing list, and the year in `(2013 Remaster)` do not count as a difference. `(Jauz remix)`, `- UK Edit` and a year by itself do.
+**Version, on every rule.** Two remixes can be equally long, so this compares what the titles say. Featured artists, the words in your Text processing list, and the year in `(2013 Remaster)` do not count as a difference. `(Jauz remix)`, `- UK Edit` and a year by itself do. A song with a name of its own and yours in brackets, such as `Breathe (Don't Go)` for `Don't Go`, has to be the same length, within 3%.
 
 **The order.** The first rule that finds something decides, so the exact-title rules come first. A later rule wins only when it finds the exact edit you asked for: same artist, title and version, and a length within 3%.
 
@@ -60,7 +60,7 @@ The defaults fit most libraries. When songs are missing, open the playlist, clic
 | The song is not in Plex | No setting finds it. [Lidarr](integrations/lidarr) or [SLSKD](integrations/slskd) can download it |
 | Plex has it, and it is only this song | Pick it with **Match in Plex**. Every later sync uses your pick |
 | Strict refuses several songs because of the same words, such as `(Club Mix)`, and you accept that version | Add the words without the brackets, `club mix`, to `filterOutWords` under **Text processing** |
-| Strict refuses the right songs because of their length | Lower `duration:similarity>=0.65` in the **Match filters**. Every sync then searches for those songs again |
+| Strict refuses the right songs because of their length | Lower `duration:similarity>=0.65` in the **Match filters**. Every sync then searches for those songs again. That does not help a title with your song in brackets, such as `Breathe (Don't Go)`: pick it with **Match in Plex** |
 | A playlist holds remixes or live versions you did not ask for | Click **Use Strict** |
 
 Then click **Search again** on the playlist's page to see what changed.
