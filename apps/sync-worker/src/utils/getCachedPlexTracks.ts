@@ -41,11 +41,8 @@ async function loadLinkedTracks(config: PlexMusicSearchConfig, trackLink: TrackL
                 continue;
             }
 
-            // Two recordings of the same length clear the duration check, so the
-            // titles have to be asked too - "REACT" cached against
-            // "REACT - Culture Shock Remix". The search applies this to new
-            // matches; without it here a link made before it never re-evaluates
-            // Rules that compare no versions find such a song again at any length, on every sync
+            // The version check for links made before the search had one. Its length part only counts under rules
+            // that compare versions: the others find "Breathe (Don't Go)" for "Don't Go" again on every sync
             const sameLength = !comparesVersions || durationsAgree(durationMs, metaData.duration_ms);
             if (!trackLink.manual && trackLink.plex_matched_by !== 'isrc' && !versionsMatch(metaData.title, title, filterOutWords, artists, sameLength).match) {
                 console.log(`Dropping cached link for "${title}": version mismatch ("${metaData.title}")`);
