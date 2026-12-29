@@ -40,6 +40,13 @@ describe('versionsMatch', () => {
             expect(match('The Island, Pt. II: Dusk', 'The Island, Pt. II (Dusk)', ['Pendulum'])).toBe(true);
             expect(match('The Island, Pt. I: Dawn', 'The Island, Pt. I (Dawn)', ['Pendulum'])).toBe(true);
             expect(match('Feel for You VIP', 'Feel for You - VIP', ['Bladerunner'])).toBe(true);
+            expect(match('Feel for You-VIP', 'Feel for You - VIP', ['Bladerunner'])).toBe(true);
+        });
+
+        it('reads a word with an apostrophe or a hyphen the same inside the brackets and outside', () => {
+            expect(match("F**k It (I Don't Want You Back)", "I Don't Want You Back", ['Eamon'])).toBe(true);
+            expect(match("I Don't Want You Back", 'F**k It (I Don’t Want You Back)', ['Eamon'])).toBe(true);
+            expect(match('Paper Lanterns Lo-Fi Mix', 'Paper Lanterns (Lo-Fi Mix)')).toBe(true);
         });
 
         // A year in one title's qualifier is not a year the other adds to the name
@@ -80,6 +87,7 @@ describe('versionsMatch', () => {
         it('rejects the original offered for a remix', () => {
             expect(match('Swimming Pools (Drank) (Black Hippy remix)', 'Swimming Pools (Drank)', ['Kendrick Lamar'])).toBe(false);
             expect(match('Tipsy (clean)', 'Tipsy - Club Mix', ['J-Kwon'])).toBe(false);
+            expect(match("F**k It (I Don't Want You Back) (Club Mix)", "I Don't Want You Back", ['Eamon'])).toBe(false);
         });
 
         // The remixer is usually credited on the track too, so a credit has to be

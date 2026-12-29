@@ -56,6 +56,15 @@ function plainWords(text: string) {
         .trim();
 }
 
+/** The words as a version spells them: "Don't" is "dont", where plainWords reads "don t". */
+function joinedWords(text: string) {
+    return text
+        .toLowerCase()
+        .replace(/[^\d a-z]/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+}
+
 /**
  * The individual acts named in a credit string, so that
  * "Dimitri Vegas & Like Mike Vs.W&W" and its two credited artists reduce to the
@@ -151,7 +160,9 @@ function titleStatesVersion(title: string, version: string) {
     if (!version)
         return false;
 
-    const words = new Set(plainWords(title.replace(BRACKETED, ' ').replace(TRAILING_DASH, ' ')).split(' '));
+    const name = title.replace(BRACKETED, ' ').replace(TRAILING_DASH, ' ');
+    // Both spellings: a tag may also set the version apart with punctuation alone ("Feel for You-VIP")
+    const words = new Set([plainWords(name), joinedWords(name)].flatMap(text => text.split(' ')));
 
     return version.split(' ').every(word => words.has(word));
 }
@@ -198,11 +209,7 @@ export function extractVersion(title: string, filterOutWords: string[], credits:
             for (const word of [...filterOutWords, ...STRUCTURAL])
                 result = removeWord(result, word);
 
-            return result
-                .replace(YEAR, ' ')
-                .replace(/[^\d a-z]/g, '')
-                .replace(/\s+/g, ' ')
-                .trim();
+            return joinedWords(result.replace(YEAR, ' '));
         })
         .filter(segment => segment.length >= MIN_QUALIFIER_LENGTH);
 

@@ -134,3 +134,13 @@ describe('with the strict rules', () => {
         expect(search(unknown, [otherSong, longerName, otherArtist])).toEqual([]);
     });
 });
+
+it('finds a song whose whole name is the bracket of its title in Plex: strict', () => {
+    useRules(STRICT_MATCH_FILTERS);
+    const song = { id: 'wanted', artist: 'Eamon', title: "I Don't Want You Back", album: "I Don't Want You Back", duration_ms: 225_066 };
+    const inPlex = { ...song, id: 'the song', title: "F**k It (I Don't Want You Back)", duration_ms: 225_093 };
+    const remix = { ...inPlex, id: 'a remix', title: "F**k It (I Don't Want You Back) (Club Mix)" };
+    const other = { ...inPlex, id: 'other song', title: 'I Want You So Bad', duration_ms: 210_600 };
+
+    expect(search(song, [other, remix, inPlex]).map(({ id }) => id)).toEqual(['the song']);
+});
