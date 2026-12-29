@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
 # pnpm monorepo: apps/{web,sync-worker,spotify-scraper} + packages/*.
-# One image is built from the root Dockerfile and published by docker-publish.yml.
+# One image is built from the root Dockerfile: docker-publish.yml publishes :nightly from main, latest.yml publishes :latest from the newest release.
 language: en-US
 reviews:
   # the "**" rule keeps assertive's style nits out
@@ -16,13 +16,8 @@ reviews:
   auto_review:
     enabled: true
     drafts: false
-    # The default branch is always reviewed; this adds nightly, where the work lands
-    base_branches:
-      - "^nightly$"
-    # Skips the promotion of nightly to main, the merge back and release-please's release PR
+    # Skips release-please's release PR
     ignore_title_keywords:
-      - "promote nightly"
-      - "merge main into nightly"
       - "chore(main): release"
 
   path_filters:

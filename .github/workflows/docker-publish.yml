@@ -1,14 +1,12 @@
-# From chodeus-ops templates/caller-docker.yml. Builds, scans and smoke-tests every PR; pushes to GHCR from
-# main, nightly and dispatch under the tags docker-build picks. No v* trigger: stamp reads a release's version off its tag.
+# From chodeus-ops templates/caller-docker.yml. Builds, scans and smoke-tests every PR; a push to main, or a dispatch on it, pushes `:nightly`.
+# latest.yml builds `:latest`, `:main` and the version tags from the newest release.
 
 name: Docker build & publish
 
 on:
   push:
-    branches: [main, nightly]
-    # Not on pull_request: required checks must report there, docs-only PRs included.
-    # A docs-only push runs no release job, so docs stay hidden in release-please-config.json.
-    paths-ignore: ['docs/**', '**/*.md']
+    # No path filter: a push without a build, made while another build runs, leaves `:nightly` old.
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
@@ -16,88 +14,18 @@ permissions:
   contents: read
 
 jobs:
-  # Runs only on a push to main: opens or updates release-please's release PR, and cuts the release once that PR is merged.
-  release:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    # What release-please.yml's job declares; GitHub checks it at startup, even on the runs that skip this job.
-    permissions:
-      contents: write
-      pull-requests: write
-      actions: write
-    uses: chodeus/chodeus-ops/.github/workflows/release-please.yml@cbd544d21103cfe854c8e0ec717ee2be4f097ad7 # main
-    secrets:
-      DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
-
-  # On a push: sets the release-guard status on release-please's open release PR, red when nightly holds commits main lacks.
-  # release-please lists a commit in no release when it is older than a release and reaches main after it.
-  release-guard:
-    needs: release
-    # Keep the status function: release is skipped off main, which would skip this job too.
-    if: ${{ !cancelled() && github.event_name == 'push' }}
-    permissions:
-      contents: read
-      pull-requests: read
-      statuses: write
-    runs-on: ubuntu-latest
-    steps:
-      - name: Tell the release PR whether nightly is promoted
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          # Only a branch of this repository: a fork can borrow the name
-          head=$(gh api "repos/${GITHUB_REPOSITORY}/pulls?state=open&base=main&per_page=100" \
-            --jq ".[] | select(.head.repo.full_name == \"${GITHUB_REPOSITORY}\" and (.head.ref | startswith(\"release-please--\"))) | .head.sha")
-          if [ -z "$head" ]; then
-            echo "No release pull request is open."
-            exit 0
-          fi
-          ahead=$(gh api "repos/${GITHUB_REPOSITORY}/compare/main...nightly" --jq .ahead_by)
-          if [ "$ahead" = "0" ]; then
-            state=success
-            text="main holds every code change of nightly."
-          else
-            state=failure
-            text="nightly has ${ahead} commit(s) that main lacks. Promote nightly before merging this."
-          fi
-          gh api "repos/${GITHUB_REPOSITORY}/statuses/${head}" --silent \
-            -f context=release-guard -f state="$state" -f description="$text"
-          echo "${state}: ${text}"
-
-  # What build puts on the image: the date and, on a push to main, the newest release's version if it was cut from that commit.
   stamp:
-    needs: release
-    # Keep the status function: release is skipped on all but pushes to main, and a failed one must not hold back the image.
-    if: ${{ !cancelled() }}
     permissions:
       contents: read
     runs-on: ubuntu-latest
     outputs:
       date: ${{ steps.now.outputs.date }}
-      version: ${{ steps.tag.outputs.version }}
     steps:
       - id: now
         run: echo "date=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
-      # Not from the release job's outputs: a second run of it has none, and in a run of an older commit they can name a newer release.
-      # The newest release only: an older one run again would move the X.Y tag back.
-      - id: tag
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          # Retried: no image is built without this answer
-          newest=$(curl -fsS --max-time 20 --retry 5 --retry-all-errors -H "Authorization: Bearer ${GH_TOKEN}" \
-            "${GITHUB_API_URL}/repos/${GITHUB_REPOSITORY}/git/matching-refs/tags/v" \
-            | jq -r '.[] | select(.ref | test("^refs/tags/v[0-9.]+$")) | "\(.ref | ltrimstr("refs/tags/v")) \(.object.sha)"' | sort -V | tail -n 1)
-          if [ "${newest#* }" = "$GITHUB_SHA" ]; then
-            echo "version=${newest% *}" >> "$GITHUB_OUTPUT"
-          fi
 
   build:
     needs: stamp
-    # Keep the status function: without one, the release job skipped upstream of stamp skips this job too.
-    if: ${{ !cancelled() && needs.stamp.result == 'success' }}
     # The union of what docker-build's jobs declare; GitHub checks it at startup,
     # even for the push job a PR run skips.
     permissions:
@@ -106,45 +34,30 @@ jobs:
       security-events: write
     # Pin to an immutable SHA and roll it by hand: Renovate is disabled for
     # chodeus-ops pins, and @main would run every new commit with a write token.
-    uses: chodeus/chodeus-ops/.github/workflows/docker-build.yml@3dd606d5193ceb36366beed1f1ec90bc3d2084ee # main
+    uses: chodeus/chodeus-ops/.github/workflows/docker-build.yml@e1d5e6c9b7e2a1f30b1f1cdf3fd6752f2c31333c # main
     with:
       image_name: playlists-to-plex
       push: ${{ github.event_name != 'pull_request' }}
+      # `:main` and `:latest` are latest.yml's.
+      default_branch_tag: nightly
+      latest: 'false'
       # Wait for the image's own HEALTHCHECK on every platform before pushing.
       smoke_healthcheck: true
       # BUILD_DATE: a new value per build re-runs the image's apt upgrade, which a refresh build exists for
       build_args: |
         BUILD_DATE=${{ needs.stamp.outputs.date }}
         SOURCE_COMMIT=${{ github.sha }}
-      # Set only on the push to main that a release was cut from: docker-build then adds the X.Y.Z and X.Y tags.
-      release_version: ${{ needs.stamp.outputs.version }}
-
-  # On the push to main that a release is cut from: brings the release back into nightly, which only ever gains commits.
-  # A clash, or a commit made by hand on main, leaves nightly as it is and a pull request open.
-  merge-back:
-    needs: [release, build]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    # What release-backmerge.yml's job declares.
-    permissions:
-      contents: write
-      pull-requests: write
-      actions: write
-    uses: chodeus/chodeus-ops/.github/workflows/release-backmerge.yml@5e7d89cfe0b3c424da3b2e0bc0fd3bb74e7a067d # main
 
   notify:
     if: always() && github.event_name != 'pull_request'
-    needs: [release, release-guard, stamp, build, merge-back]
+    needs: [stamp, build]
     permissions: {}
-    uses: chodeus/chodeus-ops/.github/workflows/notify-discord.yml@cbd544d21103cfe854c8e0ec717ee2be4f097ad7 # main
+    uses: chodeus/chodeus-ops/.github/workflows/notify-discord.yml@e1d5e6c9b7e2a1f30b1f1cdf3fd6752f2c31333c # main
     with:
       event_type: build
-      # release and release-guard are each skipped on some runs by design
-      status: ${{ needs.build.result == 'success' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && 'success' || 'failure' }}
-      # Both empty, so the default ones, unless the merge-back stopped
-      title: ${{ needs.merge-back.outputs.stopped && '❌ The merge back into nightly stopped' }}
-      description: ${{ needs.merge-back.outputs.stopped }}
-      # Names the jobs that failed: with a good build, that is another one
+      status: ${{ needs.build.result == 'success' && 'success' || 'failure' }}
       needs: ${{ toJSON(needs) }}
+      image_tag: ${{ github.ref == 'refs/heads/main' && 'playlists-to-plex:nightly' || '' }}
       commit_sha: ${{ github.sha }}
     secrets:
       DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
