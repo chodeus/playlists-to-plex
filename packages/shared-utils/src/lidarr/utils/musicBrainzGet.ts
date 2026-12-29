@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import axios from 'axios';
 import { retryAfterMs } from '@spotify-to-plex/http-client/retryAfterMs';
 import { isTransientError } from './isTransientError';
@@ -21,6 +22,8 @@ const BUSY_RETRIES = 3;
 // so a MusicBrainz that is down costs ~42s per call, not ~94s (a manual send waits on this)
 const NO_ANSWER_RETRIES = 1;
 const RETRY_DELAY_MS = 2000;
+// An overloaded MusicBrainz refuses most requests, whoever asks, and answers the rest: a patient call goes on this long
+const PATIENT_CALL_MS = 60_000;
 // After a call gives up on a transient failure, later calls fail at once for this long instead of each paying again
 const DOWN_FOR_MS = 2 * 60 * 1000;
 
@@ -28,6 +31,9 @@ let nextSlotAt = 0;
 let heldUntil = 0;
 let downUntil = 0;
 let downError: unknown;
+let answers = 0;
+// Per caller: a sync started from its page shares the web server with the pages
+const patientUntil = new AsyncLocalStorage<number>();
 
 /**
  * Wait for this request's turn. The slot is claimed synchronously, before any
@@ -71,17 +77,37 @@ export async function musicBrainzGet<T>(url: string) {
     if (Date.now() < downUntil)
         throw downError;
 
+    const askedAt = Date.now();
+
     // Paced inside the retry, so each retry takes its own slot
     for (let attempt = 0; ; attempt++) {
         try {
-            return await request<T>(url);
+            const response = await request<T>(url);
+            answers++;
+
+            return response;
         } catch (error) {
-            if (attempt >= retriesFor(error))
+            // "Nothing on file" is an answer too
+            if (axios.isAxiosError(error) && error.response?.status === 404)
+                answers++;
+
+            const delay = retryDelay(error, attempt, Date.now() - askedAt);
+            if (delay === undefined)
                 throw giveUp(error);
 
-            await new Promise(resolve => { setTimeout(resolve, RETRY_DELAY_MS * 2 ** attempt) });
+            await new Promise(resolve => { setTimeout(resolve, delay) });
         }
     }
+}
+
+/** Runs `ask` with its MusicBrainz calls patient until `deadline`: for a job, since a page waits on its call. */
+export function askMusicBrainzPatiently<T>(deadline: number, ask: () => Promise<T>) {
+    return patientUntil.run(deadline, ask);
+}
+
+/** How many of this process's requests MusicBrainz has answered: when it grows, MusicBrainz is back, which an answer from the cache does not show. */
+export function musicBrainzAnswers() {
+    return answers;
 }
 
 /** How much longer calls fail at once after a give-up, in ms; 0 when MusicBrainz is being asked again. */
@@ -97,6 +123,16 @@ function giveUp(error: unknown) {
     }
 
     return error;
+}
+
+/** The wait before a failed call asks again, in ms; undefined when it gives up. */
+function retryDelay(error: unknown, retries: number, askingForMs: number) {
+    if (retries < retriesFor(error))
+        return RETRY_DELAY_MS * 2 ** retries;
+
+    const patient = Date.now() < (patientUntil.getStore() ?? 0) && askingForMs < PATIENT_CALL_MS;
+
+    return patient && isTransientError(error) ? RETRY_DELAY_MS : undefined;
 }
 
 function retriesFor(error: unknown) {

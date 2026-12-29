@@ -242,15 +242,15 @@ function fromCache(cached: MusicBrainzAlbumCache): Found {
     };
 }
 
-// No release field, or a release with no flag: cached before they were kept
-function isComplete(cached: MusicBrainzAlbumCache) {
+/** Whether the album can be sent from its entry while MusicBrainz is busy: not from one cached before its release, or that release's flag, was kept. */
+export function answersInOutage(cached: MusicBrainzAlbumCache) {
     return cached.musicbrainz_release_id === null || (cached.musicbrainz_release_id !== undefined && cached.musicbrainz_release_required !== undefined);
 }
 
 /** Whether the entry still answers for the album: a store's album without its release is asked for again in time, as a miss is. */
 function isSettled(cached: MusicBrainzAlbumCache, { recheckMiss }: GetMusicBrainzIdsOptions) {
     if (cached.musicbrainz_release_id !== null || !isStoreId(cached.spotify_album_id))
-        return isComplete(cached);
+        return answersInOutage(cached);
 
     return !recheckMiss && !!cached.edition_asked && isRecentMiss(cached.cached_at);
 }
