@@ -7,14 +7,15 @@ on:
     branches: [main]
   workflow_dispatch: {}
 
-permissions:
-  contents: write
-  pull-requests: write
-  # release-please.yml approves its release PR's CI runs.
-  actions: write
+permissions: {}
 
 jobs:
   release:
+    permissions:
+      contents: write
+      pull-requests: write
+      # The called workflow approves the CI runs of its release PR.
+      actions: write
     # No `automerge`: a release waits for a merge by hand.
     uses: chodeus/chodeus-ops/.github/workflows/release-please.yml@e1d5e6c9b7e2a1f30b1f1cdf3fd6752f2c31333c # main
     secrets:

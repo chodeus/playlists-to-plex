@@ -92,17 +92,17 @@ jobs:
       ref: ${{ needs.line.outputs.sha }}
 
   notify:
-    needs: [line, build]
+    needs: [line, build, docs]
     # Not when there was nothing to build, and not for a cancelled run.
     if: ${{ always() && (needs.line.result == 'failure' || needs.build.result == 'failure' || needs.build.result == 'success') }}
     permissions: {}
     uses: chodeus/chodeus-ops/.github/workflows/notify-discord.yml@e1d5e6c9b7e2a1f30b1f1cdf3fd6752f2c31333c # main
     with:
       event_type: build
-      # warning: the build passed and pushed nothing, because the guard kept `latest`. Its warning in the run says why.
-      status: ${{ needs.build.result == 'success' && (needs.build.outputs.pushed == 'true' && 'success' || 'warning') || 'failure' }}
-      # Said for a build that pushed nothing, and for a failed run that was given a release's tag.
-      description: ${{ needs.build.result == 'success' && needs.build.outputs.pushed != 'true' && format('The build of {0} passed and pushed nothing, because the guard kept `latest`. Its warning in the run says why.', needs.line.outputs.tag) || (needs.line.result == 'failure' || needs.build.result == 'failure') && inputs.tag != '' && 'To write `latest` and the version tags, run Latest with the tag of the release, such as v1.2.3.' || '' }}
+      # warning: the build passed, but pushed nothing because the guard kept `latest`, or the docs did not deploy.
+      status: ${{ needs.build.result == 'success' && (needs.build.outputs.pushed == 'true' && needs.docs.result != 'failure' && 'success' || 'warning') || 'failure' }}
+      # Said for both warnings, and for a failed run that was given a release's tag.
+      description: ${{ needs.docs.result == 'failure' && 'The image is published, but the docs site still describes the release before it. Re-run the failed jobs of this run within a day.' || needs.build.result == 'success' && needs.build.outputs.pushed != 'true' && format('The build of {0} passed and pushed nothing, because the guard kept `latest`. Its warning in the run says why.', needs.line.outputs.tag) || (needs.line.result == 'failure' || needs.build.result == 'failure') && inputs.tag != '' && 'To write `latest` and the version tags, run Latest with the tag of the release, such as v1.2.3.' || '' }}
       image_tag: playlists-to-plex:latest
       commit_sha: ${{ needs.line.outputs.sha || github.sha }}
       needs: ${{ toJSON(needs) }}
