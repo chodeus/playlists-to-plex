@@ -91,6 +91,13 @@ describe('getMusicBrainzIds, for a Spotify album MusicBrainz has no link to', ()
         expect(await lookUp()).toMatchObject({ releaseId: 'wanted' });
     });
 
+    it('takes a soundtrack that Spotify calls "OST" and MusicBrainz by its name alone', async () => {
+        underBarcode([{ id: 'fame-cd', title: 'Fame', artist: 'Various Artists', format: 'CD', tracks: 19 }]);
+        editionMock.mockResolvedValue({ edition: { barcode: '602527137452', title: 'Fame - OST', artists: ['Various Artists'], trackCount: 19 }, answered: true });
+
+        expect(await lookUp()).toMatchObject({ status: 'found', releaseId: 'fame-cd' });
+    });
+
     it('goes by the names when MusicBrainz has no such release under the barcode, and caches that', async () => {
         underBarcode([{ id: 'artist', artist: 'Starset' }]);
 

@@ -26,7 +26,16 @@ describe('albumBaseTitle', () => {
         ['Thriller 25 Super Deluxe Edition', 'Thriller 25'],
         ['Back to Black (Deluxe Edition) – 2008 Remaster', 'Back to Black'],
         ['Album (Deluxe Edition [Remastered])', 'Album'],
-        ['Guardians of the Galaxy Vol. 2: Awesome Mix Vol. 2 (Original Motion Picture Soundtrack)', 'Guardians of the Galaxy Vol. 2: Awesome Mix Vol. 2']
+        ['Guardians of the Galaxy Vol. 2: Awesome Mix Vol. 2 (Original Motion Picture Soundtrack)', 'Guardians of the Galaxy Vol. 2: Awesome Mix Vol. 2'],
+        ['Fame - OST', 'Fame'],
+        ['Fame (OST)', 'Fame'],
+        ['Fame OST', 'Fame'],
+        ['Fame - Original OST', 'Fame'],
+        ['Fame (Official OST)', 'Fame'],
+        ['Concrete Jungle [THE OST]', 'Concrete Jungle'],
+        ['Zelda: Ocarina of Time OST', 'Zelda: Ocarina of Time'],
+        ['Room of Swords - Season 1 OST', 'Room of Swords - Season 1'],
+        ['Fame OST (Deluxe Edition)', 'Fame']
     ])('drops the label from "%s"', (title, base) => {
         expect(albumBaseTitle(title)).toBe(base);
     });
@@ -59,7 +68,20 @@ describe('albumBaseTitle', () => {
         expect(albumBaseTitle('Группа крови (Звезда)')).toBe('Группа крови (Звезда)');
     });
 
+    it('keeps the part of a soundtrack told by its number, and "Ost", the German word for east', () => {
+        expect(albumBaseTitle('Goblin (OST Part 1)')).toBe('Goblin (OST Part 1)');
+        expect(albumBaseTitle('Goblin - OST 2')).toBe('Goblin - OST 2');
+        expect(albumBaseTitle('Goblin OST Part 1')).toBe('Goblin OST Part 1');
+        expect(albumBaseTitle('Goblin (Part 1 OST)')).toBe('Goblin (Part 1 OST)');
+        expect(albumBaseTitle('Goblin - Pt. 1 OST')).toBe('Goblin - Pt. 1');
+        expect(albumBaseTitle('Goblin (Season 1 OST)')).toBe('Goblin (Season 1 OST)');
+        expect(albumBaseTitle('Goblin (Season 1 Soundtrack)')).toBe('Goblin (Season 1 Soundtrack)');
+        expect(albumBaseTitle('Berlin (Ost)')).toBe('Berlin (Ost)');
+        expect(albumBaseTitle('Berlin Ost')).toBe('Berlin Ost');
+    });
+
     it('keeps a title that is nothing but a label', () => {
         expect(albumBaseTitle('(Deluxe Edition)')).toBe('(Deluxe Edition)');
+        expect(albumBaseTitle('OST')).toBe('OST');
     });
 });
