@@ -30,6 +30,7 @@ describe('albumBaseTitle', () => {
         ['Fame - OST', 'Fame'],
         ['Fame (OST)', 'Fame'],
         ['Fame OST', 'Fame'],
+        ['Fame - Original OST', 'Fame'],
         ['Fame OST (Deluxe Edition)', 'Fame']
     ])('drops the label from "%s"', (title, base) => {
         expect(albumBaseTitle(title)).toBe(base);

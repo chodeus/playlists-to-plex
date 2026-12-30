@@ -16,7 +16,7 @@ const HAS_INNER_BRACKET = new RegExp(INNER_BRACKET.source);
 const SUFFIX = /^(.*\S)(?:\s[–—-]\s|:\s)(.+)$/;
 const TRAILING_LABEL = /\s+(?:(?:super|special|limited|expanded|\d+(?:st|nd|rd|th))\s+)*(?:deluxe(?:\s+edition)?|edition)$/i;
 // At the end and in capitals: "OST Part 1" is not "OST Part 2", and "Ost" is German for east
-const TRAILING_SOUNDTRACK = /\s+OST$/;
+const SOUNDTRACK = /(?:^|\s+)OST\s*$/;
 // Stand-ins for a bracket that stays, so the loop moves on to its parent
 const HIDDEN: Record<string, string> = { '(': '\uE000', ')': '\uE001', '[': '\uE002', ']': '\uE003' };
 
@@ -35,7 +35,7 @@ function isLabel(segment: string) {
     if (LIVE.test(segment))
         return onlyLabelWords(segment);
 
-    return EDITION_WORD.test(segment) || segment.trim() === 'OST' || onlyLabelWords(segment);
+    return EDITION_WORD.test(segment) || SOUNDTRACK.test(segment) || onlyLabelWords(segment);
 }
 
 /** An album title without the edition labels Spotify adds, and whether one said "live" (MusicBrainz marks that by type). */
@@ -60,7 +60,7 @@ export function albumEdition(title: string) {
         [, base] = suffix;
 
     base = base.replace(TRAILING_LABEL, '').trim();
-    base = base.replace(TRAILING_SOUNDTRACK, '');
+    base = base.replace(SOUNDTRACK, '');
 
     return { base: base || title, live };
 }
