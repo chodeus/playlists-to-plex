@@ -12,6 +12,9 @@ describe('validateMusicBrainzMatch', () => {
         expect(validateMusicBrainzMatch('Various Artists', 'Goblin - OST', ['Various Artists'], 'Goblin OST')).toBe(true);
         expect(validateMusicBrainzMatch('Various Artists', 'Goblin OST Part 1', ['Various Artists'], 'Goblin OST Part 2')).toBe(false);
         expect(validateMusicBrainzMatch('Various Artists', 'Goblin (Part 1 OST)', ['Various Artists'], 'Goblin (Part 2 OST)')).toBe(false);
+        expect(validateMusicBrainzMatch('Various Artists', 'Goblin (Season 1 OST)', ['Various Artists'], 'Goblin (Season 2 OST)')).toBe(false);
+        expect(validateMusicBrainzMatch('Koji Kondo', 'Zelda: Ocarina of Time OST', ['Koji Kondo'], 'Zelda: Majora\'s Mask OST')).toBe(false);
+        expect(validateMusicBrainzMatch('Koji Kondo', 'Zelda: Ocarina of Time OST', ['Koji Kondo'], 'Zelda: Ocarina of Time')).toBe(true);
     });
 
     it('refuses another part or volume named inside the label', () => {

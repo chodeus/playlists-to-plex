@@ -31,6 +31,10 @@ describe('albumBaseTitle', () => {
         ['Fame (OST)', 'Fame'],
         ['Fame OST', 'Fame'],
         ['Fame - Original OST', 'Fame'],
+        ['Fame (Official OST)', 'Fame'],
+        ['Concrete Jungle [THE OST]', 'Concrete Jungle'],
+        ['Zelda: Ocarina of Time OST', 'Zelda: Ocarina of Time'],
+        ['Room of Swords - Season 1 OST', 'Room of Swords - Season 1'],
         ['Fame OST (Deluxe Edition)', 'Fame']
     ])('drops the label from "%s"', (title, base) => {
         expect(albumBaseTitle(title)).toBe(base);
@@ -70,6 +74,8 @@ describe('albumBaseTitle', () => {
         expect(albumBaseTitle('Goblin OST Part 1')).toBe('Goblin OST Part 1');
         expect(albumBaseTitle('Goblin (Part 1 OST)')).toBe('Goblin (Part 1 OST)');
         expect(albumBaseTitle('Goblin - Pt. 1 OST')).toBe('Goblin - Pt. 1');
+        expect(albumBaseTitle('Goblin (Season 1 OST)')).toBe('Goblin (Season 1 OST)');
+        expect(albumBaseTitle('Goblin (Season 1 Soundtrack)')).toBe('Goblin (Season 1 Soundtrack)');
         expect(albumBaseTitle('Berlin (Ost)')).toBe('Berlin (Ost)');
         expect(albumBaseTitle('Berlin Ost')).toBe('Berlin Ost');
     });
