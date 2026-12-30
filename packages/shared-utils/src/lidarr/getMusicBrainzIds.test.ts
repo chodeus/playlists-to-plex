@@ -135,7 +135,7 @@ describe('getMusicBrainzIds', () => {
         cacheHolds({ musicbrainz_release_id: 'rel-remix', musicbrainz_release_required: true });
         musicBrainzLinks('rel-remix', 'rg-remix', 'Cola (Robin Schulz remix)', 'Cola (Robin Schulz remix)');
 
-        await recheckMusicBrainzRelease(SPOTIFY_ALBUM);
+        await recheckMusicBrainzRelease(SPOTIFY_ALBUM, 'Cola (Robin Schulz Remix)');
 
         expect(await getMusicBrainzIds(SPOTIFY_ALBUM)).toEqual({ status: 'found', releaseGroupId: 'rg-remix', artistId: 'ar-1', releaseId: 'rel-remix', releaseRequired: false });
         expect(links()).toEqual([expect.objectContaining({ musicbrainz_release_group_id: 'rg-remix', musicbrainz_release_required: false })]);
@@ -146,7 +146,7 @@ describe('getMusicBrainzIds', () => {
         cacheHolds({ musicbrainz_release_id: 'rel-old', musicbrainz_release_required: true });
         getMock.mockResolvedValue({ data: { id: 'rel-merged-into', title: 'Cola (Robin Schulz remix)', 'release-group': { id: 'rg-url', title: 'Cola' }, 'artist-credit': [{ artist: { id: 'ar-1' } }] } });
 
-        await recheckMusicBrainzRelease(SPOTIFY_ALBUM);
+        await recheckMusicBrainzRelease(SPOTIFY_ALBUM, 'Cola (Robin Schulz Remix)');
 
         expect(getMock).toHaveBeenCalledWith(expect.stringContaining('/ws/2/release/rel-old?'));
         expect(links()).toEqual([expect.objectContaining({ musicbrainz_release_id: 'rel-merged-into', musicbrainz_release_required: true })]);
@@ -158,12 +158,50 @@ describe('getMusicBrainzIds', () => {
         writeFileSync(join(dir, 'album_musicbrainz_misses.json'), JSON.stringify([{ spotify_album_id: SPOTIFY_ALBUM, cached_at: Date.now() }]));
         noUrlOnFile();
 
-        await recheckMusicBrainzRelease(SPOTIFY_ALBUM);
+        await recheckMusicBrainzRelease(SPOTIFY_ALBUM, 'Cola (Robin Schulz Remix)');
 
         expect(getMock).toHaveBeenCalledWith(expect.stringContaining('/ws/2/release/rel-remix?'));
         expect(await getMusicBrainzIds(SPOTIFY_ALBUM, 'CamelPhat', 'Cola (Robin Schulz Remix)')).toEqual({ status: 'found', releaseGroupId: 'rg-cached', artistId: 'ar-cached', releaseId: 'rel-remix', releaseRequired: true });
         expect(textSearchMock).not.toHaveBeenCalled();
         expect(links()).toEqual([expect.objectContaining({ musicbrainz_release_id: 'rel-remix', musicbrainz_release_required: true })]);
+    });
+
+    // MusicBrainz says "extended remixes" in the release's comment alone, and files it with the original
+    describe("a remix titled as its original, which only the store's title tells apart", () => {
+        const title = 'Cola (Extended Remixes)';
+        const lookUp = () => getMusicBrainzIds(SPOTIFY_ALBUM, 'CamelPhat', title);
+        const recheck = () => recheckMusicBrainzRelease(SPOTIFY_ALBUM, title);
+        const required = { musicbrainz_release_id: 'rel-remix', musicbrainz_release_required: true };
+
+        it.each<[string, object | undefined, () => Promise<unknown>]>([
+            ['found by its link', undefined, lookUp],
+            ['cached before it was marked required or not', { musicbrainz_release_id: 'rel-remix' }, lookUp],
+            ['rechecked, now that MusicBrainz has its link', required, recheck]
+        ])('is required when %s', async (_case, entry, ask) => {
+            if (entry)
+                cacheHolds(entry);
+
+            musicBrainzLinks('rel-remix', 'rg-url', 'Cola', 'Cola');
+
+            await ask();
+
+            expect(links()).toEqual([expect.objectContaining(required)]);
+        });
+
+        it('is required when rechecked by its own id', async () => {
+            cacheHolds(required);
+            noUrlOnFile({ title: 'Cola', groupTitle: 'Cola' });
+
+            await recheck();
+
+            expect(links()).toEqual([expect.objectContaining({ ...required, musicbrainz_release_group_id: 'rg-now' })]);
+        });
+
+        it('is required when found by the release id that came with the album', async () => {
+            noUrlOnFile({ title: 'Cola', groupTitle: 'Cola' });
+
+            expect(await getMusicBrainzIds(SPOTIFY_ALBUM, 'CamelPhat', title, { otherReleaseId: RELEASE })).toMatchObject({ releaseId: RELEASE, releaseRequired: true });
+        });
     });
 
     it('serves a recently cached "no release" without asking MusicBrainz', async () => {
@@ -274,7 +312,7 @@ describe('getMusicBrainzIds', () => {
             await getMusicBrainzIds(RELEASE, 'Artist', 'Album');
             answersWith('Unleashed Beyond', 'Unleashed Beyond');
 
-            await recheckMusicBrainzRelease(RELEASE);
+            await recheckMusicBrainzRelease(RELEASE, 'Album');
 
             expect(links()).toEqual([expect.objectContaining({ spotify_album_id: RELEASE, musicbrainz_release_id: null, musicbrainz_release_required: false })]);
         });
@@ -285,7 +323,7 @@ describe('getMusicBrainzIds', () => {
 
             expect(await getMusicBrainzIds(RELEASE, 'Artist', 'Album')).toMatchObject({ status: 'found', releaseGroupId: 'rg-text' });
             expect(asked()).toEqual([expect.stringContaining(`/ws/2/release/${RELEASE}?`)]);
-            expect(textSearchMock).toHaveBeenCalledWith('Artist', 'Album');
+            expect(textSearchMock).toHaveBeenCalledWith('Artist', 'Album', expect.any(Function));
         });
 
         it('answers unavailable, with no name search and nothing cached, when MusicBrainz does not answer', async () => {

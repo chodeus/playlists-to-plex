@@ -53,7 +53,7 @@ function musicBrainzHolds(urls: ReturnType<typeof onFile>[], release = EDITION) 
 }
 
 // Apple's lookup, as it answers for an album id: the album with the artist it is filed under, or no result
-const appleNames = (artist?: string) => ({ data: { resultCount: artist ? 1 : 0, results: artist ? [{ wrapperType: 'collection', collectionType: 'Album', collectionId: Number(APPLE_ALBUM), artistName: artist }] : [] } });
+const appleNames = (artist?: string, name = 'Album') => ({ data: { resultCount: artist ? 1 : 0, results: artist ? [{ wrapperType: 'collection', collectionType: 'Album', collectionId: Number(APPLE_ALBUM), artistName: artist, collectionName: name }] : [] } });
 const appleLookup = (storefront: string) => `https://itunes.apple.com/lookup?id=${APPLE_ALBUM}&country=${storefront}`;
 
 describe('getMusicBrainzIds, for an album id that is an Apple Music album id', () => {
@@ -134,7 +134,7 @@ describe('getMusicBrainzIds, for an album id that is an Apple Music album id', (
 
         expect(await getMusicBrainzIds(APPLE_ALBUM, 'Artist', 'Album')).toMatchObject({ status: 'found', releaseGroupId: 'rg-text' });
         expect(asked()).toEqual([US_REQUEST]);
-        expect(textSearchMock.mock.calls).toEqual([['Artist', 'Album']]);
+        expect(textSearchMock.mock.calls).toEqual([['Artist', 'Album', expect.any(Function)]]);
         expect(appleGet).not.toHaveBeenCalled();
         expect(links()).toEqual([expect.objectContaining({ spotify_album_id: APPLE_ALBUM, musicbrainz_release_group_id: 'rg-text' })]);
     });
@@ -147,7 +147,7 @@ describe('getMusicBrainzIds, for an album id that is an Apple Music album id', (
 
         expect(await getMusicBrainzIds(APPLE_ALBUM, 'Guest', 'Album')).toMatchObject({ status: 'found', releaseGroupId: 'rg-text' });
         expect(appleGet.mock.calls.map(([url]) => url)).toEqual([appleLookup('us'), appleLookup('de')]);
-        expect(textSearchMock.mock.calls).toEqual([['Guest', 'Album'], ['Album Artist', 'Album']]);
+        expect(textSearchMock.mock.calls).toEqual([['Guest', 'Album', expect.any(Function)], ['Album Artist', 'Album', expect.any(Function)]]);
         expect(links()).toEqual([expect.objectContaining({ spotify_album_id: APPLE_ALBUM, musicbrainz_release_group_id: 'rg-text' })]);
     });
 
@@ -174,7 +174,7 @@ describe('getMusicBrainzIds, for an album id that is an Apple Music album id', (
         expect(await getMusicBrainzIds(APPLE_ALBUM, 'Guest', 'Album')).toEqual({ status: 'not-found' });
         expect(existsSync(join(dir, 'album_musicbrainz_misses.json'))).toBe(false);
         expect(await getMusicBrainzIds(APPLE_ALBUM, 'Guest', 'Album')).toMatchObject({ status: 'found', releaseGroupId: 'rg-text' });
-        expect(textSearchMock.mock.calls).toEqual([['Guest', 'Album'], ['Guest', 'Album'], ['Album Artist', 'Album']]);
+        expect(textSearchMock.mock.calls).toEqual([['Guest', 'Album', expect.any(Function)], ['Guest', 'Album', expect.any(Function)], ['Album Artist', 'Album', expect.any(Function)]]);
         log.mockRestore();
     });
 
@@ -191,6 +191,35 @@ describe('getMusicBrainzIds, for an album id that is an Apple Music album id', (
         expect(asked().filter(url => url.includes('Various%20Artists'))).toHaveLength(1);
         expect(existsSync(join(dir, 'album_musicbrainz_links.json'))).toBe(false);
         expect(misses()).toEqual([expect.objectContaining({ spotify_album_id: APPLE_ALBUM })]);
+    });
+
+    describe('an album and a single with the same names', () => {
+        const groups = { 'release-groups': [['rg-single', 'Single'], ['rg-album', 'Album']].map(([id, type]) => ({ id, title: 'Album', 'primary-type': type, 'artist-credit': [{ name: 'Artist', artist: { id: 'ar-1', name: 'Artist' } }] })) };
+
+        // Through the real search, for which MusicBrainz lists the single first
+        beforeEach(async () => {
+            const { getMusicBrainzIdsByTextSearch: search } = await vi.importActual<typeof import('./getMusicBrainzIdsByTextSearch')>('./getMusicBrainzIdsByTextSearch');
+            textSearchMock.mockImplementation(search);
+            getMock.mockImplementation(async (url: string) => ({ data: url.includes('/ws/2/url?') ? { 'url-count': 0, 'url-offset': 0, urls: [] } : groups }));
+        });
+
+        it.each([['Album', 'rg-album'], ['Album - Single', 'rg-single'], ['Album - EP', 'rg-single']])('gives the one Apple has, asked once: "%s"', async (name, releaseGroupId) => {
+            appleGet.mockResolvedValue(appleNames('Artist', name));
+
+            expect(await getMusicBrainzIds(APPLE_ALBUM, 'Artist', 'Album')).toMatchObject({ status: 'found', releaseGroupId });
+            expect(appleGet).toHaveBeenCalledTimes(1);
+            expect(links()).toEqual([expect.objectContaining({ musicbrainz_release_group_id: releaseGroupId })]);
+        });
+
+        it('gives the first and caches nothing when Apple does not answer: the next run asks again', async () => {
+            const log = vi.spyOn(console, 'log').mockImplementation(() => { /* expected */ });
+            appleGet.mockRejectedValueOnce(answeredWith(403)).mockResolvedValue(appleNames('Artist'));
+
+            expect(await getMusicBrainzIds(APPLE_ALBUM, 'Artist', 'Album')).toMatchObject({ releaseGroupId: 'rg-single' });
+            expect(existsSync(join(dir, 'album_musicbrainz_links.json'))).toBe(false);
+            expect(await getMusicBrainzIds(APPLE_ALBUM, 'Artist', 'Album')).toMatchObject({ releaseGroupId: 'rg-album' });
+            log.mockRestore();
+        });
     });
 
     it.each([
@@ -236,7 +265,7 @@ describe('getMusicBrainzIds, for an album id that is an Apple Music album id', (
         await getMusicBrainzIds(APPLE_ALBUM, 'Artist', 'Album');
         musicBrainzHolds([], { title: 'Unleashed Beyond', groupTitle: 'Unleashed Beyond' });
 
-        await recheckMusicBrainzRelease(APPLE_ALBUM);
+        await recheckMusicBrainzRelease(APPLE_ALBUM, 'Album');
 
         expect(links()).toEqual([expect.objectContaining({ spotify_album_id: APPLE_ALBUM, musicbrainz_release_group_id: 'rg-apple', musicbrainz_release_id: null, musicbrainz_release_required: false })]);
     });

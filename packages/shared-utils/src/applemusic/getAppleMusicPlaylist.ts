@@ -7,11 +7,10 @@ import { isAppleMusicId } from '../sources/ids';
 import { readTracks } from '../sources/readTracks';
 import { isAppleMusicPlaylistRef } from '../sources/sourceLinks';
 import { text } from '../sources/text';
+import { RELEASE_KIND } from './releaseKind';
 
 // The data Apple's page carries for its own script; as in a browser, it ends at the first "</script>"
 const SERVER_DATA = /\sid="serialized-server-data"[^>]*>(.*?)<\/script>/s;
-// Apple names a single or an EP as an album with this ending
-const RELEASE_KIND = / - (?:Single|EP)$/;
 
 // Apple leaves out or nulls a field it has no value for, so each one is checked where it is read
 type Descriptor = { kind?: unknown; identifiers?: { storeAdamID?: unknown } | null } | null;

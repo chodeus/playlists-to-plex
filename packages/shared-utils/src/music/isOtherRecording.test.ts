@@ -7,6 +7,9 @@ describe('isOtherRecording', () => {
         ['Yosemite (instrumental mix)', 'Yosemite'],
         ['Cola - Robin Schulz Remix', 'Cola'],
         ['Dream Bigger (Extended Mix)', 'Dream Bigger'],
+        ['Everafter (Extended Remixes)', 'Everafter'],
+        ['Ritual (extended remixes)', 'Ritual (remixes)'],
+        ['Hero (The Mixes - Danish DJ Special Edition)', 'Hero'],
         // A kept year bracket counts as another recording
         ['Fame (2009)', 'Fame'],
         ['ダンス (リミックス)', 'ダンス'],
@@ -20,6 +23,7 @@ describe('isOtherRecording', () => {
         ['Cola', 'Cola'],
         ['COLA', 'Cola'],
         ['Hooked (Deluxe Edition)', 'Hooked'],
+        ['True Colours (20th Anniversary Edition + Remixes)', 'True Colours'],
         ['In Utero - 20th Anniversary Remaster', 'In Utero'],
         ['Words (feat. Zara Larsson)', 'Words'],
         ['Back to Black', 'Back to Black (Deluxe Edition)'],

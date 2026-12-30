@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const ALBUM = '0QbS1GUJgoVoM21wlHDIs9';
-const album = (upc?: string) => ({ id: ALBUM, name: 'Anastacia', total_tracks: 12, artists: [{ name: 'Anastacia' }], external_ids: upc === undefined ? undefined : { upc } });
+const album = (upc?: string, type = 'album') => ({ id: ALBUM, name: 'Anastacia', album_type: type, total_tracks: 12, artists: [{ name: 'Anastacia' }], external_ids: upc === undefined ? undefined : { upc } });
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
 describe('getSpotifyEdition', () => {
@@ -34,13 +34,21 @@ describe('getSpotifyEdition', () => {
     it.each([['00044006756325', '44006756325'], ['000000123457', '123457']])("gives the album's barcode %s without its leading zeros, and the names and track count to check a release by", async (upc, barcode) => {
         spotifyAnswers(() => json(album(upc)));
 
-        expect(await (await load())(ALBUM)).toEqual({ edition: { barcode, title: 'Anastacia', artists: ['Anastacia'], trackCount: 12 }, answered: true });
+        expect(await (await load())(ALBUM)).toEqual({ edition: { barcode, title: 'Anastacia', artists: ['Anastacia'], trackCount: 12 }, single: false, answered: true });
+    });
+
+    it.each([['single', true], ['album', false], ['compilation', false]])('says whether Spotify calls it a single, with a barcode or without: "%s" is %s', async (type, single) => {
+        for (const upc of ['5099751347125', undefined]) {
+            spotifyAnswers(() => json(album(upc, type)));
+
+            expect(await (await load())(ALBUM)).toMatchObject({ single, answered: true });
+        }
     });
 
     it.each([['no barcode', undefined], ['an empty one', ''], ['a placeholder of zeros', '0000000000000'], ['too few digits', '123457'], ['one that is no number', 'n/a) OR (artist:x']])('answers that the album has none when Spotify gives %s', async (_case, upc) => {
         spotifyAnswers(() => json(album(upc)));
 
-        expect(await (await load())(ALBUM)).toEqual({ answered: true });
+        expect(await (await load())(ALBUM)).toEqual({ single: false, answered: true });
     });
 
     it('answers that the album has none when Spotify has no such album, and asks nothing without an API key', async () => {

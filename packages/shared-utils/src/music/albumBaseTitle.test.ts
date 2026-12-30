@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { albumBaseTitle, albumEdition, editionNames } from './albumBaseTitle';
+import { albumBaseTitle, albumEdition, editionNames, onlyOneIsRemix, originalTitle } from './albumBaseTitle';
 
 describe('albumBaseTitle', () => {
     // Album names from Lidarr "no MusicBrainz mapping" misses on a live install
@@ -44,6 +44,27 @@ describe('albumBaseTitle', () => {
     it('keeps a remix qualifier', () => {
         expect(albumBaseTitle('Cinema (Skrillex Remix)')).toBe('Cinema (Skrillex Remix)');
         expect(albumBaseTitle('Rather Be (Clean Bandit Remix)')).toBe('Rather Be (Clean Bandit Remix)');
+    });
+
+    // Releases MusicBrainz files in the group of the original, or as a group beside it
+    it.each([
+        'Moments (Extended Mixes)',
+        'Everafter (Extended Remixes)',
+        'Lean On (Remixes Extended)',
+        'Gold Dust (10th Anniversary Remixes)',
+        'Flux: Extended Mixes'
+    ])('keeps the remixes in "%s"', title => {
+        expect(albumBaseTitle(title)).toBe(title);
+    });
+
+    it.each([
+        ['True Colours (20th Anniversary Edition + Remixes)', 'True Colours'],
+        ['Innerspeaker (10 Year Anniversary Edition / Alternate Mixes)', 'Innerspeaker'],
+        ['Invaders Must Die (Remixes and Bonus Tracks)', 'Invaders Must Die'],
+        ['Experience: Expanded (Remixes & B-Sides)', 'Experience'],
+        ['Bigger Than All of Us (Album & Extended Mixes)', 'Bigger Than All of Us']
+    ])('drops the label of an album with remixes added from "%s"', (title, base) => {
+        expect(albumBaseTitle(title)).toBe(base);
     });
 
     // MusicBrainz marks a live album with the Live type, not "(Live)" in the title
@@ -111,5 +132,43 @@ describe('editionNames', () => {
         'Meteora'
     ])('"%s" names none', title => {
         expect(editionNames(title)).toEqual([]);
+    });
+});
+
+describe('originalTitle', () => {
+    it.each([
+        ['Everafter (Extended Remixes)', 'Everafter'],
+        ['Cola (Robin Schulz Remix)', 'Cola'],
+        ['Flux: Extended Mixes', 'Flux'],
+        ['Queen II (2026 Mix)', 'Queen II'],
+        ['Anastacia (Live) [Extended Remixes]', 'Anastacia (Live)'],
+        ['Piercing the Quiet Remixed (Deluxe Edition)', 'Piercing the Quiet Remixed (Deluxe Edition)'],
+        ['Goblin (OST Part 1)', 'Goblin (OST Part 1)'],
+        ['Meteora', 'Meteora']
+    ])('of "%s" is "%s"', (title, original) => {
+        expect(originalTitle(title)).toBe(original);
+    });
+});
+
+describe('onlyOneIsRemix', () => {
+    it.each([
+        ['Party Rock Anthem (Remixes)', 'Party Rock Anthem', true],
+        ['Someone Who Needs Me (Club Mix)', 'Someone Who Needs Me', true],
+        ['HiROQUEST: Genesis Remixed', 'HiROQUEST: Genesis', true],
+        ['Party Rock Anthem (Remixes)', 'Party Rock Anthem: The Remixes', false],
+        // The album itself, mixed into one or with more on it
+        ['NO.SLEEP 05 (DJ Mix)', 'NO.SLEEP 05', false],
+        ['Confessions on a Dance Floor (Non-Stop Mix)', 'Confessions on a Dance Floor', false],
+        ['A State of Trance 2017 (Mixed by Armin van Buuren)', 'A State of Trance 2017', false],
+        ['True Colours (20th Anniversary Edition + Remixes)', 'True Colours', false],
+        ['Queen II (2026 Mix)', 'Queen II', false],
+        ["Can't Tell Me Nothing (The Official Mix-Tape)", "Can't Tell Me Nothing: The Official Mixtape", false],
+        // The song as it is known
+        ['Enjoy the Silence (Single Mix)', 'Enjoy the Silence', false],
+        ['Wicked Game (Original Mix)', 'Wicked Game', false],
+        ['Feels Like We Only Go Backwards (Radio Mix)', 'Feels Like We Only Go Backwards', false]
+    ])('"%s" and "%s": %s', (a, b, only) => {
+        expect(onlyOneIsRemix(a, b)).toBe(only);
+        expect(onlyOneIsRemix(b, a)).toBe(only);
     });
 });

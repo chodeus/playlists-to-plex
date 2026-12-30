@@ -98,11 +98,63 @@ describe('getMusicBrainzIds, for a Spotify album MusicBrainz has no link to', ()
         expect(await lookUp()).toMatchObject({ status: 'found', releaseId: 'fame-cd' });
     });
 
+    // MusicBrainz says "extended remixes" in the release's comment alone, and files it with the original
+    it.each([
+        ['Anastacia (Extended Remixes)', 'Anastacia', true],
+        ['Anastacia (Extended Remixes)', 'Anastacia (extended remixes)', true],
+        ['Anastacia (2026 Mix)', 'Anastacia (2026 mix)', false]
+    ])('of "%s" takes the release titled "%s", and requires it: %s', async (title, mbTitle, releaseRequired) => {
+        underBarcode([{ id: 'wanted', title: mbTitle }]);
+        editionMock.mockResolvedValue({ edition: { barcode: '44006756325', title, artists: ['Anastacia'], trackCount: 12 }, answered: true });
+
+        expect(await lookUp()).toMatchObject({ status: 'found', releaseId: 'wanted', releaseRequired });
+    });
+
+    it.each(['Anastacia (Live)', 'Anastacia (Live) [Extended Remixes]'])('does not take a studio album under the barcode for "%s"', async title => {
+        underBarcode([{ id: 'studio' }]);
+        editionMock.mockResolvedValue({ edition: { barcode: '44006756325', title, artists: ['Anastacia'], trackCount: 12 }, answered: true });
+
+        expect(await lookUp()).toMatchObject({ releaseGroupId: 'rg-single' });
+    });
+
     it('goes by the names when MusicBrainz has no such release under the barcode, and caches that', async () => {
         underBarcode([{ id: 'artist', artist: 'Starset' }]);
 
         expect(await lookUp()).toMatchObject({ releaseGroupId: 'rg-single' });
         expect(links()).toEqual([expect.objectContaining({ musicbrainz_release_group_id: 'rg-single', musicbrainz_release_id: null })]);
+    });
+
+    // Through the real search, for which MusicBrainz lists the single first
+    it.each([
+        ['the album', { edition: { barcode: '44006756325', title: 'Anastacia', artists: ['Anastacia'], trackCount: 12 }, single: false, answered: true }, 'rg-album'],
+        ['the album, which has no barcode', { single: false, answered: true }, 'rg-album'],
+        ['the single', { single: true, answered: true }, 'rg-single']
+    ])('of an album and a single with the same names takes the one Spotify has: %s', async (_case, edition, releaseGroupId) => {
+        const { getMusicBrainzIdsByTextSearch: search } = await vi.importActual<typeof import('./getMusicBrainzIdsByTextSearch')>('./getMusicBrainzIdsByTextSearch');
+        namesMock.mockImplementation(search);
+        editionMock.mockResolvedValue(edition);
+        underBarcode([]);
+        const byBarcode = getMock.getMockImplementation();
+        const groups = { 'release-groups': [['rg-single', 'Single'], ['rg-album', 'Album']].map(([id, type]) => ({ id, title: 'Anastacia', 'primary-type': type, 'artist-credit': [{ name: 'Anastacia', artist: { id: 'ar-1', name: 'Anastacia' } }] })) };
+        getMock.mockImplementation(async (url: string) => (url.includes('/release-group/?query=') ? { data: groups } : byBarcode?.(url)));
+
+        expect(await lookUp()).toMatchObject({ status: 'found', releaseGroupId });
+        expect(links()).toEqual([expect.objectContaining({ musicbrainz_release_group_id: releaseGroupId })]);
+    });
+
+    it('keeps the album another process saves during the lookup', async () => {
+        const saved = { spotify_album_id: 'other', musicbrainz_release_group_id: 'rg-other', musicbrainz_artist_id: 'ar-2', musicbrainz_release_id: null, musicbrainz_release_required: false, edition_asked: true, cached_at: Date.now() };
+        underBarcode([{ id: 'wanted' }]);
+        const byBarcode = getMock.getMockImplementation();
+        getMock.mockImplementation(async (url: string) => {
+            writeFileSync(linksPath(), JSON.stringify([saved]));
+
+            return byBarcode?.(url);
+        });
+
+        await lookUp();
+
+        expect(links()).toEqual([saved, expect.objectContaining({ spotify_album_id: ALBUM, musicbrainz_release_id: 'wanted' })]);
     });
 
     it('answers by the names but caches neither a find nor a miss when Spotify does not answer: the next run asks for the barcode again', async () => {

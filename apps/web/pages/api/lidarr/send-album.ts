@@ -85,7 +85,7 @@ const router = createRouter<NextApiRequest, NextApiResponse>()
             const { result, ok, message, listing, releaseNotListed } = outcome;
 
             if (releaseNotListed)
-                await recheckMusicBrainzRelease(spotify_album_id);
+                await recheckMusicBrainzRelease(spotify_album_id, album_name);
 
             // A failure says nothing about Lidarr, only that MusicBrainz has the album
             if (listing)

@@ -112,7 +112,7 @@ async function finish({ album, albumLog }: ResolvedAlbum, outcome: AddOrMonitorO
 
 async function updateListing(album: LidarrAlbumData, { ok, listing, releaseNotListed }: AddOrMonitorOutcome) {
     if (releaseNotListed)
-        await recheckMusicBrainzRelease(album.spotify_album_id);
+        await recheckMusicBrainzRelease(album.spotify_album_id, album.album_name);
 
     // Listed when Lidarr cannot take it, dropped once it has; a failure says nothing about Lidarr, only that MusicBrainz has it
     if (listing)

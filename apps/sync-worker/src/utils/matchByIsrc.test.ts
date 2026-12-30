@@ -66,6 +66,16 @@ describe('matchByIsrc', () => {
         expect(findMock.mock.calls.find(call => call[2] === 'Graduation')?.[4]).toBe(findMock.mock.calls[0]?.[4]);
     });
 
+    // Lidarr tags a release with its group's title, so Plex files the remixes under the original's
+    it('finds the track of a remix release filed under the original album', async () => {
+        plexHas({ 'Everafter': [plexTrack('/library/metadata/5')] });
+        const remixes = { ...spotifyTrack, album: 'Everafter (Extended Remixes)' };
+
+        const [result] = await matchByIsrc(config, [{ ...unmatched, album: remixes.album }], [remixes]);
+
+        expect(result?.result.map(track => track.id)).toEqual(['/library/metadata/5']);
+    });
+
     it('falls back to the other releases only when the Spotify album finds nothing', async () => {
         plexHas({ 'Single': [plexTrack('/library/metadata/3')] });
 
