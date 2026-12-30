@@ -53,6 +53,18 @@ describe('albumBaseTitle', () => {
         expect(albumEdition('Graduation (Deluxe Edition)')).toEqual({ base: 'Graduation', live: false });
     });
 
+    it.each([
+        ['Queen of Clubs Trilogy: Diamond Edition', 'diamond'],
+        ['Queen of Clubs Trilogy: Diamond Edition (Radio Edits)', 'diamond'],
+        ['Midnights (The Full Moon Edition)', 'full moon'],
+        ['Greatest Hits (Limited Tour Edition)', 'tour'],
+        ['Meteora (20th Anniversary Edition)', undefined],
+        ['Goodbye (Super Deluxe Edition)', undefined],
+        ['Words (feat. Zara Larsson)', undefined]
+    ])('names the edition of "%s": %s', (title, name) => {
+        expect(albumEdition(title).name).toBe(name);
+    });
+
     it('keeps a live qualifier that names more than the edition, and "Live" in the title itself', () => {
         expect(albumEdition('Songs (Live at the Anniversary Party)')).toEqual({ base: 'Songs (Live at the Anniversary Party)', live: false });
         expect(albumEdition('Live Through This')).toEqual({ base: 'Live Through This', live: false });

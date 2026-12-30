@@ -1,3 +1,5 @@
+import { foldedWords } from './foldedWords';
+
 const EDITION = 'edition|deluxe|expanded|extended|explicit|clean|remaster(?:ed)?|bonus tracks?|anniversary|radio edit|soundtrack|motion picture|original score';
 // A word that makes a bracket or a dash suffix an edition label rather than part of the title
 const EDITION_WORD = new RegExp(String.raw`\b(?:${EDITION})\b`, 'i');
@@ -42,13 +44,22 @@ function isLabel(segment: string) {
     return EDITION_WORD.test(segment) || onlySoundtrack(segment) || onlyLabelWords(segment);
 }
 
-/** An album title without the edition labels Spotify adds, and whether one said "live" (MusicBrainz marks that by type). */
+/** What a label calls its edition: "diamond" for "The Diamond Edition (Radio Edits)", empty for "Deluxe Edition". */
+function nameIn(label: string) {
+    const [, before = ''] = /^(.*?)\bedition\b/i.exec(label) ?? [];
+
+    return foldedWords(before.replace(LABEL_FILLER, ' ')).replace(/^the /, '');
+}
+
+/** An album title without the edition labels Spotify adds, the name one gives its edition, and whether one said "live" (MusicBrainz marks that by type). */
 export function albumEdition(title: string) {
     let base = title;
     let live = false;
+    let name: string | undefined;
     const dropped = (segment: string) => {
         const label = isLabel(segment);
         live ||= label && LIVE.test(segment);
+        name ||= (label && nameIn(segment)) || undefined;
 
         return label;
     };
@@ -66,7 +77,7 @@ export function albumEdition(title: string) {
     base = base.replace(TRAILING_LABEL, '').trim();
     base = base.replace(SOUNDTRACK, '');
 
-    return { base: base || title, live };
+    return { base: base || title, live, name };
 }
 
 /** An album title without its edition labels, for matching against MusicBrainz release groups. */
