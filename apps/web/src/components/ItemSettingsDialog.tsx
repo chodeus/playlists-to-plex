@@ -35,6 +35,7 @@ type SyncFieldsProps = {
 function SyncFields({ settings, before, playlists, daysProblem, change }: SyncFieldsProps) {
     const onSyncChange = useCallback((e: ChangeEvent<HTMLInputElement>) => change({ sync: e.target.checked }), [change]);
     const onDaysChange = useCallback((e: ChangeEvent<HTMLInputElement>) => change({ sync_interval: typed(before.sync_interval, e.target.value) }), [before, change]);
+    const onMonthlyChange = useCallback((e: ChangeEvent<HTMLInputElement>) => change({ monthly_when_complete: e.target.checked }), [change]);
     const onTargetChange = useCallback((e: ChangeEvent<HTMLInputElement>) => change({ plex_target: PLEX_TARGETS.find(target => target === e.target.value) }), [change]);
 
     return (
@@ -51,6 +52,9 @@ function SyncFields({ settings, before, playlists, daysProblem, change }: SyncFi
                     onChange={onDaysChange}
                     slotProps={{ htmlInput: { inputMode: 'numeric' }, inputLabel: { shrink: true } }}
                     sx={{ maxWidth: 240 }} />
+            }
+            {settings.sync !== false && !!playlists &&
+                <FormControlLabel control={<Checkbox checked={!!settings.monthly_when_complete} indeterminate={settings.monthly_when_complete===undefined} onChange={onMonthlyChange} />} label={<Labelled name="Sync monthly once Plex has every song" about="For a playlist that no longer changes. It then waits 30 days, or the days set above if that is more. While a song is missing, it keeps the days set above." />} />
             }
             {settings.sync !== false && !!playlists &&
                 <Box>

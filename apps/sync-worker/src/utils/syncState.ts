@@ -21,6 +21,12 @@ export function openSyncState(file: string) {
 
     return {
         notDueUntil: (id: string, days: number) => notDueUntil(stored[id], days),
+        /** Whether the item's last sync read the whole list and found every song of it in Plex. */
+        isComplete(id: string) {
+            const { first_tracks: firstTracks, songs, found = 0, missing } = stored[id] ?? {};
+
+            return !firstTracks && !!songs && found >= songs && missing?.slskd.length === 0;
+        },
         /** The songs that the item's last sync did not find in Plex. */
         missingSongs: (id: string) => stored[id]?.missing.slskd ?? [],
         /** What each stored sync listed as missing. */

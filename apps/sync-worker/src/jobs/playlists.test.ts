@@ -46,9 +46,9 @@ const { ensurePlexConnection } = await import('@spotify-to-plex/plex-helpers/uti
 
 let dir: string;
 const read = (file: string) => readFileSync(join(dir, file), 'utf8');
-const enrol = (...playlists: { id: string; interval: string; uri?: string }[]) => {
-    writeFileSync(join(dir, 'spotify_saved_items.json'), JSON.stringify(playlists.map(({ id, interval, uri }) => (
-        { type: 'spotify-playlist', id, title: id, uri: uri ?? `spotify:playlist:${id}`, sync: true, sync_interval: interval }
+const enrol = (...playlists: { id: string; interval: string; uri?: string; monthly?: boolean }[]) => {
+    writeFileSync(join(dir, 'spotify_saved_items.json'), JSON.stringify(playlists.map(({ id, interval, uri, monthly }) => (
+        { type: 'spotify-playlist', id, title: id, uri: uri ?? `spotify:playlist:${id}`, sync: true, sync_interval: interval, monthly_when_complete: monthly }
     ))));
 };
 const saveState = (state: object) => { writeFileSync(join(dir, 'playlists_sync_state.json'), JSON.stringify(state)) };
@@ -265,6 +265,27 @@ describe('syncPlaylists intervals', () => {
         await syncPlaylists(true);
 
         expect(spotifyList()).toEqual(['fresh']);
+    });
+
+    it('syncs a complete playlist again after 30 days, not before', async () => {
+        const madeIn = async (days: number) => ({ ...await stored([], Date.now() - days * DAY), songs: 1, found: 1 });
+        enrol({ id: 'p1', interval: '1', monthly: true }, { id: 'p2', interval: '1', monthly: true });
+        saveState({ p1: await madeIn(29), p2: await madeIn(30) });
+
+        await syncPlaylists(false);
+
+        expect(loadSpotifyData.mock.calls.map(([uri]) => uri)).toEqual(['spotify:playlist:p2']);
+    });
+
+    it('keeps its own interval while a song is missing, and without the setting', async () => {
+        const madeIn = async (rest: object, names: string[] = []) => ({ ...await stored(names, Date.now() - 2 * DAY), songs: 1, found: 1, ...rest });
+        enrol({ id: 'p1', interval: '1', monthly: true }, { id: 'p2', interval: '1' }, { id: 'p3', interval: '1', monthly: true }, { id: 'p4', interval: '1', monthly: true });
+        // p1 found too few, p3 still lists a song, p4 read only its first tracks
+        saveState({ p1: await madeIn({ songs: 2 }), p2: await madeIn({}), p3: await madeIn({}, ['old']), p4: await madeIn({ first_tracks: 1 }) });
+
+        await syncPlaylists(false);
+
+        expect(loadSpotifyData.mock.calls.map(([uri]) => uri)).toEqual(['spotify:playlist:p1', 'spotify:playlist:p2', 'spotify:playlist:p3', 'spotify:playlist:p4']);
     });
 });
 

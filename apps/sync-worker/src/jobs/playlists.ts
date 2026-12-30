@@ -54,11 +54,17 @@ async function hasArrival({ title }: SavedItem, songs: SlskdTrackData[], findArr
     return !!song;
 }
 
+// Still synced now and then: Plex gives a replaced file a new key, which drops its song from the playlist
+const COMPLETE_DAYS = 30;
+
 /** Whether the playlist's interval has passed, or a song that it misses has arrived. */
 const isDue: DueCheck = async (item, syncState, findArrived) => {
     let days = Number(item.sync_interval)
     if (isNaN(days))
         days = 0;
+
+    if (item.monthly_when_complete && syncState.isComplete(item.id))
+        days = Math.max(days, COMPLETE_DAYS);
 
     // From the stored state: the log also holds failed syncs
     const nextSync = syncState.notDueUntil(item.id, days)

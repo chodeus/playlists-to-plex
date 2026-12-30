@@ -212,7 +212,7 @@ const router = createRouter<NextApiRequest, NextApiResponse>()
             if (invalid)
                 return res.status(400).json({ error: invalid })
 
-            const { ids, label, sync, sync_interval, title, plex_target } = req.body
+            const { ids, label, sync, sync_interval, title, plex_target, monthly_when_complete: monthlyWhenComplete } = req.body
             const savedItems: SavedItem[] = JSON.parse(readFileSync(savedItemsPath, 'utf8'))
 
             for (let i = 0; i < ids.length; i++) {
@@ -241,6 +241,13 @@ const router = createRouter<NextApiRequest, NextApiResponse>()
                         return res.status(400).json({ error: `plex_target applies to playlists only` })
 
                     saveItem.plex_target = plex_target
+                }
+
+                if (typeof monthlyWhenComplete === 'boolean') {
+                    if (saveItem.type !== 'spotify-playlist')
+                        return res.status(400).json({ error: `monthly_when_complete applies to playlists only` })
+
+                    saveItem.monthly_when_complete = monthlyWhenComplete
                 }
             }
 
