@@ -42,6 +42,7 @@ describe('areOtherEditions', () => {
         ['Album: Diamond Edition (Japanese Edition)', 'Album: Diamond Edition', false],
         ['Album (Lover’s Edition)', 'Album (Lovers Edition)', false],
         ['Album (Black & White Edition)', 'Album (Black and White Edition)', false],
+        ["Album (Rock'n'Roll Edition)", "Album (Rock 'n' Roll Edition)", false],
         // One of the two gives its edition no name
         ['Album (Tour Edition)', 'Album', false],
         ['Album (Tour Edition)', 'Album (Deluxe Edition)', false]

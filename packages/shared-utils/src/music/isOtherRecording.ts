@@ -28,8 +28,11 @@ export function needsThisRelease(release: { title: string; status?: string | nul
     return release.status !== 'Pseudo-Release' && isOtherRecording(release.title, groupTitle);
 }
 
-/** Whether both album titles name an edition, and none the same: "Diamond Edition" and "Ruby Edition" are two albums. */
+/** Whether two album titles that differ both name an edition, and none the same: "Diamond Edition" and "Ruby Edition" are two albums. */
 export function areOtherEditions(a: string, b: string) {
+    if (sameFullTitle(a, b))
+        return false;
+
     const [names, others] = [editionNames(a), editionNames(b)];
 
     return names.length > 0 && others.length > 0 && !names.some(name => others.includes(name));
