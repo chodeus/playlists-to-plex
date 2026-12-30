@@ -265,7 +265,7 @@ describe('getMusicBrainzIds, for an album id that is an Apple Music album id', (
         await getMusicBrainzIds(APPLE_ALBUM, 'Artist', 'Album');
         musicBrainzHolds([], { title: 'Unleashed Beyond', groupTitle: 'Unleashed Beyond' });
 
-        await recheckMusicBrainzRelease(APPLE_ALBUM);
+        await recheckMusicBrainzRelease(APPLE_ALBUM, 'Album');
 
         expect(links()).toEqual([expect.objectContaining({ spotify_album_id: APPLE_ALBUM, musicbrainz_release_group_id: 'rg-apple', musicbrainz_release_id: null, musicbrainz_release_required: false })]);
     });

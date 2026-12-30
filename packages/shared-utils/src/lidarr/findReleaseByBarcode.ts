@@ -1,6 +1,6 @@
 import type { MusicBrainzReleaseSearchResponse } from '@spotify-to-plex/shared-types/musicbrainz/MusicBrainzReleaseSearchResponse';
 import type { SpotifyEdition } from '../spotify/getSpotifyEdition';
-import { onlyOneIsRemix, originalTitle } from '../music/albumBaseTitle';
+import { originalTitle } from '../music/albumBaseTitle';
 import { musicBrainzGet } from './utils/musicBrainzGet';
 import { creditedNames, validateMusicBrainzMatch } from './validateMusicBrainzMatch';
 
@@ -15,8 +15,7 @@ export async function findReleaseByBarcode(edition: SpotifyEdition): Promise<str
     const { data } = await musicBrainzGet<MusicBrainzReleaseSearchResponse>(`https://musicbrainz.org/ws/2/release/?query=${encodeURIComponent(query)}&fmt=json`);
 
     // MusicBrainz can say only in its comment that "Run" is the "extended remixes"
-    const original = originalTitle(title);
-    const titles = onlyOneIsRemix(title, original) ? [title, original] : [title];
+    const titles = [title, originalTitle(title)];
 
     // A pseudo-release is a translated title of another release, never one to import
     const isEdition = (release: Release) => release.status !== 'Pseudo-Release' && artists.some(artist => titles.some(name => validateMusicBrainzMatch(artist, name, creditedNames(release['artist-credit']), release.title, release['release-group']?.['secondary-types'])));

@@ -35,7 +35,7 @@ async function findByIsrc(config: PlexMusicSearchConfig, track: SpotifyTrack, is
 
     // Spotify's own album decides when it holds the recording; other releases are only a fallback.
     // Its base title too, and a remix's original: Plex files "Graduation" where Spotify says "Graduation (Deluxe Edition)"
-    const spotifyAlbums = [...new Set([track.album, albumBaseTitle(track.album), originalTitle(track.album)])].filter(title => title.trim());
+    const spotifyAlbums = [...new Set([track.album, albumBaseTitle(track.album), albumBaseTitle(originalTitle(track.album))])].filter(title => title.trim());
 
     for (const album of spotifyAlbums) {
         const onSpotifyAlbum = fitting(await findTracksByMusicBrainzIds(config, artist, album, lookup.trackIds, ANY_ALBUM_ARTIST));

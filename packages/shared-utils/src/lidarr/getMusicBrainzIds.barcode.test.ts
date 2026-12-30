@@ -110,9 +110,9 @@ describe('getMusicBrainzIds, for a Spotify album MusicBrainz has no link to', ()
         expect(await lookUp()).toMatchObject({ status: 'found', releaseId: 'wanted', releaseRequired });
     });
 
-    it('does not take a studio album under the barcode for a live one', async () => {
+    it.each(['Anastacia (Live)', 'Anastacia (Live) [Extended Remixes]'])('does not take a studio album under the barcode for "%s"', async title => {
         underBarcode([{ id: 'studio' }]);
-        editionMock.mockResolvedValue({ edition: { barcode: '44006756325', title: 'Anastacia (Live)', artists: ['Anastacia'], trackCount: 12 }, answered: true });
+        editionMock.mockResolvedValue({ edition: { barcode: '44006756325', title, artists: ['Anastacia'], trackCount: 12 }, answered: true });
 
         expect(await lookUp()).toMatchObject({ releaseGroupId: 'rg-single' });
     });

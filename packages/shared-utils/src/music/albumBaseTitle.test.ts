@@ -141,9 +141,9 @@ describe('originalTitle', () => {
         ['Cola (Robin Schulz Remix)', 'Cola'],
         ['Flux: Extended Mixes', 'Flux'],
         ['Queen II (2026 Mix)', 'Queen II'],
-        ['Piercing the Quiet Remixed (Deluxe Edition)', 'Piercing the Quiet Remixed'],
+        ['Anastacia (Live) [Extended Remixes]', 'Anastacia (Live)'],
+        ['Piercing the Quiet Remixed (Deluxe Edition)', 'Piercing the Quiet Remixed (Deluxe Edition)'],
         ['Goblin (OST Part 1)', 'Goblin (OST Part 1)'],
-        ['Graduation (Deluxe Edition)', 'Graduation'],
         ['Meteora', 'Meteora']
     ])('of "%s" is "%s"', (title, original) => {
         expect(originalTitle(title)).toBe(original);

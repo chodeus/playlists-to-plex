@@ -103,9 +103,9 @@ export function albumBaseTitle(title: string) {
     return splitLabels(title).base;
 }
 
-/** The title of the album a remix or a mix belongs to: Lidarr tags "Everafter (Extended Remixes)" as "Everafter" when MusicBrainz files it there. */
+/** An album title without the parts that say it is a remix or a mix: Lidarr tags "Everafter (Extended Remixes)" as "Everafter" when MusicBrainz files it there. */
 export function originalTitle(title: string) {
-    return splitLabels(title, segment => isLabel(segment) || ANY_MIX.test(segment)).base;
+    return splitLabels(title, segment => ANY_MIX.test(segment)).base;
 }
 
 /** Whether one of two album titles says it is a remix and the other does not, edition labels set aside. */
