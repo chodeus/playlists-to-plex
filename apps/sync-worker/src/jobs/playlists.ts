@@ -20,6 +20,7 @@ import { getSettings } from "@spotify-to-plex/plex-config/functions/getSettings"
 import { findMissingTracks } from "../utils/findMissingTracks";
 import { emptyMissingLists, missingListsFor, underLastAlbum, writeMissingLists } from "../utils/missingLists";
 import { PLAYLISTS_STATE_FILE, clearSyncState, openSyncState } from "../utils/syncState";
+import { madeAs, syncDays } from "@spotify-to-plex/shared-utils/sync/syncDays";
 import { runExclusive, SCHEDULED_WAIT_MS } from "@spotify-to-plex/shared-utils/utils/syncLock";
 import { ensurePlexConnection } from "@spotify-to-plex/plex-helpers/utils/ensurePlexConnection";
 import { withoutHandMatched } from "../utils/handMatches";
@@ -54,18 +55,9 @@ async function hasArrival({ title }: SavedItem, songs: SlskdTrackData[], findArr
     return !!song;
 }
 
-// Still synced now and then: Plex gives a replaced file a new key, which drops its song from the playlist
-const COMPLETE_DAYS = 30;
-
 /** Whether the playlist's interval has passed, or a song that it misses has arrived. */
 const isDue: DueCheck = async (item, syncState, findArrived) => {
-    let days = Number(item.sync_interval)
-    if (isNaN(days))
-        days = 0;
-
-    if (item.monthly_when_complete && syncState.isComplete(item.id))
-        days = Math.max(days, COMPLETE_DAYS);
-
+    const days = syncDays(item, syncState.completeAs(item.id))
     // From the stored state: the log also holds failed syncs
     const nextSync = syncState.notDueUntil(item.id, days)
     if (!nextSync || await hasArrival(item, syncState.missingSongs(item.id), findArrived))
@@ -145,6 +137,8 @@ async function runPlaylists(due: DueCheck, thisRun: ReturnType<typeof syncRun>) 
             const itemLog = putLog(id, title)
 
             try {
+                // First, so a sync that stops partway, also with the container, leaves the playlist on its own days
+                syncState.forgetMade(id)
 
                 //////////////////////////////////
                 // Load Spotify Data
@@ -198,7 +192,7 @@ async function runPlaylists(due: DueCheck, thisRun: ReturnType<typeof syncRun>) 
                     await putPlexCollection(await plexSettingsForUser(), id, items.map(({ key }) => key), plexTitle, data.image)
 
                 const counts = { first_tracks: external?.first_tracks, songs: data.tracks.length, found: items.length }
-                syncState.record(id, await missingListsFor(missingTracks), counts)
+                syncState.record(id, await missingListsFor(missingTracks), { ...counts, made: madeAs(item) })
 
                 /////////////////////////////
                 // Store logs

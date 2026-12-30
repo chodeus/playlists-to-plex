@@ -208,7 +208,11 @@ export const fakeAxiosRequest = {
             return ok();
         }
 
-        if (/^\/playlists\/\d+$/.test(parsed.pathname) || parsed.pathname.endsWith('/poster'))
+        const renamed = route(parsed.pathname, /^\/playlists\/(\d+)$/);
+        if (renamed)
+            plex.playlistTitles.set(renamed, parsed.searchParams.get('title') ?? '');
+
+        if (renamed || parsed.pathname.endsWith('/poster'))
             return ok();
 
         throw new Error(`unexpected PUT ${parsed.pathname}`);

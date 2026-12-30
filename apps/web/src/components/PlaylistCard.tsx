@@ -75,7 +75,7 @@ export default function PlaylistCard(props: Props) {
                 <Typography component={href ? Link : 'span'} href={href} sx={{ color: 'text.primary', fontSize: 16, fontWeight: 500, lineHeight: 1.3, textDecoration: 'none', overflowWrap: 'anywhere' }}>{title}</Typography>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
                     {source !== 'plex' && <SourceLogo source={source} size={16} decorative />}
-                    {cardOrigin(item)}
+                    {cardOrigin(item, lastSync)}
                 </Box>
                 {!!status && <LastSyncLines status={status} />}
             </Box>

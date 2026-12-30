@@ -20,6 +20,17 @@ test('an interval of 0, or none, is said as every day: the nightly run syncs it 
     expect(cardOrigin(item('a', { sync: true }))).toBe('Spotify · every day');
 });
 
+test('a complete playlist that syncs monthly says so, until its title or Plex target changes', () => {
+    const monthly = { sync: true, sync_interval: '2', monthly_when_complete: true };
+    const last = { complete_as: 'playlist: a' };
+    expect(cardOrigin(item('a', monthly), last)).toBe('Spotify · every 30 days');
+    expect(cardOrigin(item('a', { ...monthly, sync_interval: '60' }), last)).toBe('Spotify · every 60 days');
+    expect(cardOrigin(item('a', { ...monthly, title: 'Renamed' }), last)).toBe('Spotify · every 2 days');
+    expect(cardOrigin(item('a', { ...monthly, plex_target: 'collection' }), last)).toBe('Spotify · every 2 days');
+    expect(cardOrigin(item('a', { ...monthly, monthly_when_complete: false }), last)).toBe('Spotify · every 2 days');
+    expect(cardOrigin(item('a', monthly), {})).toBe('Spotify · every 2 days');
+});
+
 test('a synced card says when, in the words of the day', () => {
     expect(status({ synced_at: at(2026, 11, 24, 3, 2) })).toEqual({ kind: 'ok', text: 'Synced today, 03:02' });
     expect(status({ synced_at: at(2026, 11, 23, 23, 59) }).text).toBe('Synced yesterday, 23:59');

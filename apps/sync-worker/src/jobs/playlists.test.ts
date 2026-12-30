@@ -268,9 +268,9 @@ describe('syncPlaylists intervals', () => {
     });
 
     it('syncs a complete playlist again after 30 days, not before', async () => {
-        const madeIn = async (days: number) => ({ ...await stored([], Date.now() - days * DAY), songs: 1, found: 1 });
+        const madeIn = async (days: number, id: string) => ({ ...await stored([], Date.now() - days * DAY), songs: 1, found: 1, made: `playlist: ${id}` });
         enrol({ id: 'p1', interval: '1', monthly: true }, { id: 'p2', interval: '1', monthly: true });
-        saveState({ p1: await madeIn(29), p2: await madeIn(30) });
+        saveState({ p1: await madeIn(29, 'p1'), p2: await madeIn(30, 'p2') });
 
         await syncPlaylists(false);
 
@@ -278,10 +278,10 @@ describe('syncPlaylists intervals', () => {
     });
 
     it('keeps its own interval while a song is missing, and without the setting', async () => {
-        const madeIn = async (rest: object, names: string[] = []) => ({ ...await stored(names, Date.now() - 2 * DAY), songs: 1, found: 1, ...rest });
+        const madeIn = async (id: string, rest: object, names: string[] = []) => ({ ...await stored(names, Date.now() - 2 * DAY), songs: 1, found: 1, made: `playlist: ${id}`, ...rest });
         enrol({ id: 'p1', interval: '1', monthly: true }, { id: 'p2', interval: '1' }, { id: 'p3', interval: '1', monthly: true }, { id: 'p4', interval: '1', monthly: true });
         // p1 found too few, p3 still lists a song, p4 read only its first tracks
-        saveState({ p1: await madeIn({ songs: 2 }), p2: await madeIn({}), p3: await madeIn({}, ['old']), p4: await madeIn({ first_tracks: 1 }) });
+        saveState({ p1: await madeIn('p1', { songs: 2 }), p2: await madeIn('p2', {}), p3: await madeIn('p3', {}, ['old']), p4: await madeIn('p4', { first_tracks: 1 }) });
 
         await syncPlaylists(false);
 
