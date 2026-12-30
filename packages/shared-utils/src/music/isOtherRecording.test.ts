@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isOtherRecording } from './isOtherRecording';
+import { areOtherEditions, isOtherRecording } from './isOtherRecording';
 
 describe('isOtherRecording', () => {
     it.each([
@@ -32,5 +32,22 @@ describe('isOtherRecording', () => {
         ['Beyonce\u0301’s', 'Beyoncés']
     ])('"%s" in the group "%s" is the same recording', (release, group) => {
         expect(isOtherRecording(release, group)).toBe(false);
+    });
+});
+
+describe('areOtherEditions', () => {
+    it.each([
+        ['Album: Diamond Edition', 'Album: Ruby Edition', true],
+        ['Album: Diamond Edition', 'Album (The Diamond Edition)', false],
+        ['Album: Diamond Edition (Japanese Edition)', 'Album: Diamond Edition', false],
+        ['Album (Lover’s Edition)', 'Album (Lovers Edition)', false],
+        ['Album (Black & White Edition)', 'Album (Black and White Edition)', false],
+        ["Album (Rock'n'Roll Edition)", "Album (Rock 'n' Roll Edition)", false],
+        // One of the two gives its edition no name
+        ['Album (Tour Edition)', 'Album', false],
+        ['Album (Tour Edition)', 'Album (Deluxe Edition)', false]
+    ])('"%s" and "%s": %s', (a, b, other) => {
+        expect(areOtherEditions(a, b)).toBe(other);
+        expect(areOtherEditions(b, a)).toBe(other);
     });
 });

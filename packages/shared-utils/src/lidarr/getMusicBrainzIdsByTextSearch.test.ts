@@ -70,6 +70,30 @@ describe('getMusicBrainzIdsByTextSearch', () => {
         expect(asked()).toEqual(['release-group artist:"KETTAMA" AND releasegroup:"Yosemite"']);
     });
 
+    // MusicBrainz has each of these as an album of its own, beside others with the same short title
+    it.each([
+        ['Nadia Ali', 'Queen of Clubs Trilogy: Diamond Edition', '426e2dee-1841-4cb1-861e-2db003b25ac0'],
+        ['Nadia Ali', 'Queen of Clubs Trilogy: Ruby Edition', '4c44a7b1-1c14-4dd3-84ae-a61597377f1b'],
+        ['Nadia Ali', 'Queen of Clubs Trilogy (The Onyx Edition)', '8d3a15d5-95b8-45b1-bab6-abcf16b6f8ad'],
+        ['Linkin Park', 'Meteora (20th Anniversary Edition)', '48c91aaa-4e0c-4e8d-92ee-f0c73c2f8383'],
+        ['Daft Punk', 'Random Access Memories (Drumless Edition)', 'd34c6b11-6b3b-41ea-9fc6-44db1cc6577a']
+    ])('takes the album of that edition: %s, %s', async (artist, album, releaseGroupId) => {
+        expect(await getMusicBrainzIdsByTextSearch(artist, album)).toMatchObject({ status: 'found', releaseGroupId });
+        expect(getMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('takes the plain album for an edition MusicBrainz has no album of', async () => {
+        const plain = { status: 'found', releaseGroupId: 'aa997ea0-2936-40bd-884d-3af8a0e064dc' };
+
+        expect(await getMusicBrainzIdsByTextSearch('Daft Punk', 'Random Access Memories (10th Anniversary Edition)')).toMatchObject(plain);
+        expect(await getMusicBrainzIdsByTextSearch('Daft Punk', 'Random Access Memories (Tour Edition)')).toMatchObject(plain);
+    });
+
+    it('takes no other edition for one MusicBrainz does not have', async () => {
+        expect(await getMusicBrainzIdsByTextSearch('Nadia Ali', 'Queen of Clubs Trilogy: Emerald Edition')).toEqual({ status: 'not-found' });
+        expect(getMock).toHaveBeenCalledTimes(4);
+    });
+
     // The releases found are Kx5's "Escape (John Summit remix)" and deadmau5's "I Remember (John Summit remix)"
     it('takes no release with the right title by another artist, or by the artist under another title', async () => {
         expect(await getMusicBrainzIdsByTextSearch('deadmau5', 'Escape (John Summit Remix)')).toEqual({ status: 'not-found' });
@@ -152,6 +176,19 @@ describe('getMusicBrainzIdsByTextSearch', () => {
             releaseGroupId: '1df53140-f81e-494d-9990-2d01dd55ebb7',
             artistId: '9c57432d-484f-4181-b73d-f78dbb7a63be'
         });
+    });
+
+    // The group searches answer empty here, as they do when MusicBrainz credits the artist under another name
+    it.each([
+        ['Album (Japanese Edition)', 'Album', 'found'],
+        ['Album (Tour Edition)', 'Album (Japanese Edition)', 'found'],
+        ['Album (Japanese Edition)', 'Album (Japanese Edition)', 'not-found']
+    ])('for a tour edition, the release "%s" in the album "%s" is %s', async (title, groupTitle, status) => {
+        const credit = [{ name: 'Artist', artist: { id: 'ar-1', name: 'Artist', 'sort-name': 'Artist' } }];
+        const release = { id: 'rel-1', title, status: 'Official', 'artist-credit': credit, 'release-group': { id: 'rg-1', title: groupTitle, 'primary-type': 'Album' } };
+        getMock.mockImplementation(async (url: string) => ({ data: searchOf(url).startsWith('release-group ') ? { 'release-groups': [] } : { releases: [release] } }));
+
+        expect(await getMusicBrainzIdsByTextSearch('Artist', 'Album (Tour Edition)')).toMatchObject({ status });
     });
 
     describe('a near group from the first searches', () => {

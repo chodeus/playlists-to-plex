@@ -13,3 +13,6 @@ export function foldedWords(text: string) {
         .replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ')
         .trim();
 }
+
+/** The text with the apostrophes inside its words left out: "Y'all" reads "Yall". */
+export const withoutApostrophes = (text: string) => text.replace(/(?<=\p{L}\p{M}*)['`´ʼ‘’](?=\p{L})/gu, '');

@@ -2,7 +2,7 @@ import { MusicBrainzTextSearchResponse } from '@spotify-to-plex/shared-types/mus
 import { MusicBrainzReleaseSearchResponse } from '@spotify-to-plex/shared-types/musicbrainz/MusicBrainzReleaseSearchResponse';
 import { MusicBrainzLookup } from '@spotify-to-plex/shared-types/musicbrainz/MusicBrainzLookup';
 import { albumBaseTitle } from '../music/albumBaseTitle';
-import { needsThisRelease, sameBaseTitle } from '../music/isOtherRecording';
+import { areOtherEditions, needsThisRelease, sameBaseTitle, sameFullTitle } from '../music/isOtherRecording';
 import { musicBrainzGet } from './utils/musicBrainzGet';
 import { creditedNames, validateMusicBrainzMatch } from './validateMusicBrainzMatch';
 
@@ -61,13 +61,20 @@ function isAlbum(candidate: Candidate, artistName: string, albumName: string) {
     if (!candidate.releaseGroupId || !candidate.credits?.[0]?.artist?.id)
         return false;
 
-    return validateMusicBrainzMatch(artistName, albumName, creditedNames(candidate.credits), candidate.title || '', candidate.secondaryTypes ?? []);
+    const title = candidate.title || '';
+    // A "Japanese Edition" filed under the plain album still leads to that album
+    if ([title, candidate.groupTitle ?? title].every(name => areOtherEditions(name, albumName)))
+        return false;
+
+    return validateMusicBrainzMatch(artistName, albumName, creditedNames(candidate.credits), title, candidate.secondaryTypes ?? []);
 }
 
-/** The best candidate that is the album and its rank: an exact title before a near one, then an Official release; 0 is an exact group or Official release. */
+/** The best candidate that is the album and its rank: an exact title before a near one, then an Official release; 0 is an exact group or Official release. Within a rank, the album's full title goes first. */
 function bestMatch(candidates: Candidate[], artistName: string, albumName: string): { found: MusicBrainzLookup; rank: number } | undefined {
     const rankOf = (candidate: Candidate) => (sameBaseTitle(candidate.title, albumName) ? 0 : 2) + (candidate.releaseId && candidate.status !== 'Official' ? 1 : 0);
-    const [best] = candidates.filter(candidate => isAlbum(candidate, artistName, albumName)).sort((a, b) => rankOf(a) - rankOf(b));
+    // "Meteora (20th Anniversary Edition)" is an album beside "Meteora"
+    const isOtherTitle = (candidate: Candidate) => Number(!sameFullTitle(candidate.title, albumName));
+    const [best] = candidates.filter(candidate => isAlbum(candidate, artistName, albumName)).sort((a, b) => rankOf(a) - rankOf(b) || isOtherTitle(a) - isOtherTitle(b));
     const artistId = best?.credits?.[0]?.artist?.id;
     if (!best || !artistId)
         return undefined;
