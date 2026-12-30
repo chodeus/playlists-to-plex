@@ -4,6 +4,7 @@ import { getMusicBrainzCache, isRecentMiss, type MusicBrainzAlbumCache } from '.
 import { musicBrainzGet } from './utils/musicBrainzGet';
 import { findReleaseByBarcode } from './findReleaseByBarcode';
 import { getMusicBrainzIdsByTextSearch } from './getMusicBrainzIdsByTextSearch';
+import { onlyOneIsRemix } from '../music/albumBaseTitle';
 import { needsThisRelease } from '../music/isOtherRecording';
 import { getAppleMusicAlbum } from '../applemusic/getAppleMusicAlbum';
 import { isAppleMusicId, isMusicBrainzId, isSpotifyId } from '../sources/ids';
@@ -102,8 +103,8 @@ function lookupByStoreUrl(addresses: string[]): Promise<MusicBrainzLookup> {
     });
 }
 
-/** The release as MusicBrainz has it now: its id, group and artist, and whether no other release of the group will do. */
-async function lookupRelease(askedId: string): Promise<MusicBrainzLookup> {
+/** The release as MusicBrainz has it now: its id, group and artist, and whether no other release of the group will do, by its title or by the store's. */
+async function lookupRelease(askedId: string, storeTitle?: string): Promise<MusicBrainzLookup> {
     const releaseApiUrl = `https://musicbrainz.org/ws/2/release/${askedId}?inc=release-groups+artist-credits&fmt=json`;
     const releaseResponse = await musicBrainzGet<MusicBrainzReleaseResponse>(releaseApiUrl);
 
@@ -113,7 +114,9 @@ async function lookupRelease(askedId: string): Promise<MusicBrainzLookup> {
     if (!releaseGroup?.id || !artistId)
         return { status: 'not-found' };
 
-    return { status: 'found', releaseGroupId: releaseGroup.id, artistId, releaseId, releaseRequired: needsThisRelease(releaseResponse.data, releaseGroup.title) };
+    const isRemix = storeTitle !== undefined && onlyOneIsRemix(storeTitle, releaseGroup.title);
+
+    return { status: 'found', releaseGroupId: releaseGroup.id, artistId, releaseId, releaseRequired: isRemix || needsThisRelease(releaseResponse.data, releaseGroup.title) };
 }
 
 /** What a lookup found, and Spotify's word on whether the album is a single. Not `complete` when Spotify or Apple did not answer: a search that needed it was never made. */
@@ -128,7 +131,7 @@ async function lookupByBarcode(albumId: string): Promise<Asked> {
     const found = await answered(async () => {
         const releaseId = await findReleaseByBarcode(edition);
 
-        return releaseId ? lookupRelease(releaseId) : { status: 'not-found' };
+        return releaseId ? lookupRelease(releaseId, edition.title) : { status: 'not-found' };
     });
 
     return { found, complete, single };

@@ -140,6 +140,7 @@ describe('originalTitle', () => {
         ['Everafter (Extended Remixes)', 'Everafter'],
         ['Cola (Robin Schulz Remix)', 'Cola'],
         ['Flux: Extended Mixes', 'Flux'],
+        ['Queen II (2026 Mix)', 'Queen II'],
         ['Piercing the Quiet Remixed (Deluxe Edition)', 'Piercing the Quiet Remixed'],
         ['Goblin (OST Part 1)', 'Goblin (OST Part 1)'],
         ['Graduation (Deluxe Edition)', 'Graduation'],
@@ -160,7 +161,10 @@ describe('onlyOneIsRemix', () => {
         ['Confessions on a Dance Floor (Non-Stop Mix)', 'Confessions on a Dance Floor', false],
         ['A State of Trance 2017 (Mixed by Armin van Buuren)', 'A State of Trance 2017', false],
         ['True Colours (20th Anniversary Edition + Remixes)', 'True Colours', false],
+        ['Queen II (2026 Mix)', 'Queen II', false],
+        ["Can't Tell Me Nothing (The Official Mix-Tape)", "Can't Tell Me Nothing: The Official Mixtape", false],
         // The song as it is known
+        ['Enjoy the Silence (Single Mix)', 'Enjoy the Silence', false],
         ['Wicked Game (Original Mix)', 'Wicked Game', false],
         ['Feels Like We Only Go Backwards (Radio Mix)', 'Feels Like We Only Go Backwards', false]
     ])('"%s" and "%s": %s', (a, b, only) => {

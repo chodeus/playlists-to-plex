@@ -98,6 +98,25 @@ describe('getMusicBrainzIds, for a Spotify album MusicBrainz has no link to', ()
         expect(await lookUp()).toMatchObject({ status: 'found', releaseId: 'fame-cd' });
     });
 
+    // MusicBrainz says "extended remixes" in the release's comment alone, and files it with the original
+    it.each([
+        ['Anastacia (Extended Remixes)', 'Anastacia', true],
+        ['Anastacia (Extended Remixes)', 'Anastacia (extended remixes)', true],
+        ['Anastacia (2026 Mix)', 'Anastacia (2026 mix)', false]
+    ])('of "%s" takes the release titled "%s", and requires it: %s', async (title, mbTitle, releaseRequired) => {
+        underBarcode([{ id: 'wanted', title: mbTitle }]);
+        editionMock.mockResolvedValue({ edition: { barcode: '44006756325', title, artists: ['Anastacia'], trackCount: 12 }, answered: true });
+
+        expect(await lookUp()).toMatchObject({ status: 'found', releaseId: 'wanted', releaseRequired });
+    });
+
+    it('does not take a studio album under the barcode for a live one', async () => {
+        underBarcode([{ id: 'studio' }]);
+        editionMock.mockResolvedValue({ edition: { barcode: '44006756325', title: 'Anastacia (Live)', artists: ['Anastacia'], trackCount: 12 }, answered: true });
+
+        expect(await lookUp()).toMatchObject({ releaseGroupId: 'rg-single' });
+    });
+
     it('goes by the names when MusicBrainz has no such release under the barcode, and caches that', async () => {
         underBarcode([{ id: 'artist', artist: 'Starset' }]);
 

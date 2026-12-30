@@ -105,6 +105,17 @@ describe('getMusicBrainzIdsByTextSearch', () => {
         expect(await getMusicBrainzIdsByTextSearch('Anastacia', 'Anastacia')).toMatchObject({ status: 'found', releaseGroupId });
     });
 
+    it("asks the store of an album and a single by one artist, each credited with an apostrophe of its own", async () => {
+        const credit = (name: string) => [{ name, artist: { id: 'ARTIST', name: 'Guns N’ Roses', 'sort-name': 'Guns N’ Roses' } }];
+        getMock.mockResolvedValue({ data: { 'release-groups': [
+            { id: 'SINGLE', title: 'Chinese Democracy', 'primary-type': 'Single', 'artist-credit': credit("Guns N' Roses") },
+            { id: 'ALBUM', title: 'Chinese Democracy', 'primary-type': 'Album', 'artist-credit': credit('Guns N’ Roses') }
+        ] } });
+        askSingle.mockResolvedValue(false);
+
+        expect(await getMusicBrainzIdsByTextSearch("Guns N' Roses", 'Chinese Democracy')).toMatchObject({ releaseGroupId: 'ALBUM' });
+    });
+
     // MusicBrainz files "The Longest Road", nine tracks on Spotify, as a single
     it('takes the only one with the title whatever the store calls it, and does not ask', async () => {
         askSingle.mockResolvedValue(false);

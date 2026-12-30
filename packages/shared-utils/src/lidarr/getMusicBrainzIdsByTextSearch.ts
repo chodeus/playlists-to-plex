@@ -80,6 +80,8 @@ function isAlbum(candidate: Candidate, artistName: string, albumName: string) {
     return validateMusicBrainzMatch(artistName, albumName, creditedNames(candidate.credits), title, candidate.secondaryTypes ?? []);
 }
 
+const artistIds = ({ credits = [] }: Candidate) => credits.map(credit => credit.artist?.id);
+
 /** Of candidates no title tells apart, the first of the store's kind: "Meteora" is an album and, before it in MusicBrainz's list, a single. */
 async function ofStoreKind(tied: Candidate[], askSingle: AskSingle) {
     const singles = tied.filter(candidate => candidate.primaryType !== 'Album');
@@ -91,15 +93,17 @@ async function ofStoreKind(tied: Candidate[], askSingle: AskSingle) {
     return single === undefined ? tied[0] : tied.find(candidate => singles.includes(candidate) === single);
 }
 
-/** The best candidate that is the album and its rank: an exact title before a near one, then an Official release; 0 is an exact group or Official release. Within a rank, the album's full title goes first, then its artist's exact name, then the store's kind of release. */
+/** The best candidate that is the album and its rank: an exact title before a near one, then an Official release; 0 is an exact group or Official release. Within a rank, the album's full title goes first, then the artist of that exact name, then the store's kind of release. */
 async function bestMatch(candidates: Candidate[], artistName: string, albumName: string, askSingle: AskSingle): Promise<{ found: MusicBrainzLookup; rank: number } | undefined> {
+    const albums = candidates.filter(candidate => isAlbum(candidate, artistName, albumName));
+    // "Anastácia" is another singer than "Anastacia", with an album under her own name too
+    const ofThatName = new Set(albums.filter(({ credits }) => creditedNames(credits).some(name => name.toLowerCase() === artistName.toLowerCase())).flatMap(artistIds));
+    const isOtherArtist = (candidate: Candidate) => Number(!artistIds(candidate).some(id => ofThatName.has(id)));
     const rankOf = (candidate: Candidate) => (sameBaseTitle(candidate.title, albumName) ? 0 : 2) + (candidate.releaseId && candidate.status !== 'Official' ? 1 : 0);
     // "Meteora (20th Anniversary Edition)" is an album beside "Meteora"
     const isOtherTitle = (candidate: Candidate) => Number(!sameFullTitle(candidate.title, albumName));
-    // "Anastácia" is another singer than "Anastacia", with an album under her own name too
-    const isOtherArtist = ({ credits }: Candidate) => Number(!creditedNames(credits).some(name => name.toLowerCase() === artistName.toLowerCase()));
     const order = (a: Candidate, b: Candidate) => rankOf(a) - rankOf(b) || isOtherTitle(a) - isOtherTitle(b) || isOtherArtist(a) - isOtherArtist(b);
-    const matches = candidates.filter(candidate => isAlbum(candidate, artistName, albumName)).sort(order);
+    const matches = albums.sort(order);
     const best = await ofStoreKind(matches.filter(match => matches[0] && order(match, matches[0]) === 0), askSingle);
     const artistId = best?.credits?.[0]?.artist?.id;
     if (!best || !artistId)

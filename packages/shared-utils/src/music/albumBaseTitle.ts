@@ -13,8 +13,9 @@ const OTHER_RELEASE = /\b(?:(?:re)?mix|part|pt|vol(?:ume)?|season)\b/i;
 // So are its remixes, unless the label adds them to the album: "20th Anniversary Edition + Remixes"
 const REMIXES = /\b(?:re)?mixes\b/i;
 const ADDED = /[+&/]|\band\b/i;
-// A DJ mix holds the album itself, and an original or a radio mix is the song as it is known
-const OTHER_VERSION = /\b(?:remix(?:es|ed)?|mixes|(?<!\b(?:dj|original|radio|continuous|non-?stop)[ -])mix)\b/i;
+// A DJ mix or a "2026 Mix" holds the album itself, an original or a radio mix is the song as it is known, and a mix-tape is no mix
+const OTHER_VERSION = /\b(?:remix(?:es|ed)?|mixes|(?<!\b(?:dj|original|single|album|radio|continuous|non[ -]?stop|\d{4})[ -])mix(?!-tape))\b/i;
+const ANY_MIX = /\b(?:re)?mix(?:es|ed)?\b/i;
 const LIVE = /\blive\b/i;
 // A bracket with no bracket inside, so "(Deluxe Edition [Remastered])" goes from the inside out
 const INNER_BRACKET = /(\s*)([([])([^()[\]]*)([)\]])/g;
@@ -102,9 +103,9 @@ export function albumBaseTitle(title: string) {
     return splitLabels(title).base;
 }
 
-/** The title of the album a remix belongs to: Lidarr tags "Everafter (Extended Remixes)" as "Everafter" when MusicBrainz files it there. */
+/** The title of the album a remix or a mix belongs to: Lidarr tags "Everafter (Extended Remixes)" as "Everafter" when MusicBrainz files it there. */
 export function originalTitle(title: string) {
-    return splitLabels(title, segment => isLabel(segment) || OTHER_VERSION.test(segment)).base;
+    return splitLabels(title, segment => isLabel(segment) || ANY_MIX.test(segment)).base;
 }
 
 /** Whether one of two album titles says it is a remix and the other does not, edition labels set aside. */
