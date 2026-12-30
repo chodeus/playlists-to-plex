@@ -58,11 +58,13 @@ const RESULTS: Record<SlskdSyncLog['status'], Pick<LogRowData, 'kind' | 'word'>>
 };
 
 /** An album that was sent to Lidarr, or could not be. */
-export function lidarrRow({ id, artist_name, album_name, start, end, status, error, musicbrainz_album_id, spotify_album_id }: LidarrSyncLog): LogRowData {
+export function lidarrRow({ id, artist_name, album_name, start, end, status, error, musicbrainz_album_id, spotify_album_id, for_song }: LidarrSyncLog): LogRowData {
     // Without a MusicBrainz album it was not found there; with one, only Lidarr lacks it
     const harmony = status === 'not_found' && !musicbrainz_album_id ? harmonyImportUrl(spotify_album_id) : undefined;
+    const reason = for_song && `For the song “${for_song}”, which its own album cannot bring.`;
+    const note = [reason, status !== 'success' && error].filter(Boolean).join(' ') || undefined;
 
-    return { ...RESULTS[status], id, title: `${artist_name} - ${album_name}`, start, end, note: status === 'success' ? undefined : error, harmony };
+    return { ...RESULTS[status], id, title: `${artist_name} - ${album_name}`, start, end, note, harmony };
 }
 
 /** A song that was asked of SLSKD. */

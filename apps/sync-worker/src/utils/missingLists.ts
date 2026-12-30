@@ -168,7 +168,8 @@ function lidarrAndSlskdEntries(tracks: Track[], albumId?: string) {
                 track_name: track.title || 'Unknown Track',
                 album_name: album,
                 spotify_album_id: albumId ?? track.album_id,
-                duration_ms: track.duration_ms
+                duration_ms: track.duration_ms,
+                isrc: track.isrc
             });
     }
 

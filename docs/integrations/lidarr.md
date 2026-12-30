@@ -61,6 +61,8 @@ Lidarr can only add an album MusicBrainz has an entry for. **Sync → Not in Mus
 
 When **Run with the nightly sync** is on, missing albums are sent to Lidarr during the daily synchronization process.
 
+Sometimes a song's own album cannot bring it: MusicBrainz does not have the album, or the version that Lidarr has of it lacks the song. For a playlist's song, the nightly sync then looks in MusicBrainz for another release by the same artist that has the song, and sends that to Lidarr. Compilations by several artists are left out. The log says which song each of these albums is for.
+
 Trigger manually with a POST request:
 ```
 curl -X POST http://[IP-ADDRESS]:9030/api/sync/lidarr

@@ -12,7 +12,8 @@ export const RELEASE_NOT_LISTED_MESSAGE = "The wanted release is a different rec
 export const NOT_LOADED_MESSAGE = 'Lidarr has the album but is still loading it, so it was not searched. Try again in a few minutes';
 
 type ReleaseChange = { change?: Partial<LidarrAlbum>; note?: string };
-type Refusal = { message: string; notLoaded?: true; releaseNotListed?: true; heldRelease?: string };
+// settledAlbumId: Lidarr's id of an album that keeps the release it has, being complete or held to that one
+type Refusal = { message: string; notLoaded?: true; releaseNotListed?: true; heldRelease?: string; settledAlbumId?: number };
 type LidarrRelease = NonNullable<LidarrAlbum['releases']>[number];
 
 const NOT_LOADED: Refusal = { message: NOT_LOADED_MESSAGE, notLoaded: true };
@@ -45,7 +46,8 @@ export async function monitorAndSearchAlbum(
         if (isComplete(existingAlbum)) {
             return {
                 success: true,
-                message: 'Album complete in Lidarr, not searched'
+                message: 'Album complete in Lidarr, not searched',
+                settledAlbumId: existingAlbum.id
             };
         }
 
@@ -121,9 +123,15 @@ function isComplete({ statistics }: LidarrAlbum) {
     return !!statistics && statistics.totalTrackCount > 0 && statistics.trackFileCount >= statistics.totalTrackCount;
 }
 
+/** Whether Lidarr would search the album for this release: it lacks tracks, and is not held to another release. */
+export function canSearch(album: LidarrAlbum, release: SpotifyRelease) {
+    return !isComplete(album) && !refusalFor(album, release);
+}
+
 const heldBy = (album: LidarrAlbum, selected: LidarrRelease): Refusal => ({
     message: `Lidarr's album "${album.title}" is set to its release "${selected.title}" and holds one release per album, so this one was not searched`,
-    heldRelease: selected.title
+    heldRelease: selected.title,
+    settledAlbumId: album.id
 });
 
 /** Why the album must not be searched for the album sent, if it must not. */

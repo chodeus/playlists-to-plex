@@ -55,6 +55,14 @@ describe('validateMusicBrainzMatch', () => {
         expect(validateMusicBrainzMatch('Billy Idol', 'The Very Best of the Eighties Remastered Collection Volume Two', ['Various Artists'], 'The Very Best of the Eighties Remastered Collection Volume Two')).toBe(false);
     });
 
+    // Of another artist's album a near title will do; every compilation is by Various Artists
+    it('refuses a near title under Various Artists, and accepts the same one however it is written', () => {
+        expect(validateMusicBrainzMatch('Various Artists', 'New Wave Hits Of The 80s', ['Various Artists'], 'New Wave Club Hits of the 80s')).toBe(false);
+        expect(validateMusicBrainzMatch('Artist', 'New Wave Hits Of The 80s', ['Artist'], 'New Wave Club Hits of the 80s')).toBe(true);
+        expect(validateMusicBrainzMatch('Various Artists', 'New Wave Hits Of The 80s (Deluxe Edition)', ['Various Artists'], 'New Wave Hits of the 80’s')).toBe(true);
+        expect(validateMusicBrainzMatch('Various Artists', 'Rock & Pop', ['Various Artists'], 'Rock and Pop')).toBe(true);
+    });
+
     // MusicBrainz titles the live release group "Unplugged" and gives it the Live type
     it('matches a live album by its type, and refuses a studio one however long the title', () => {
         expect(validateMusicBrainzMatch('Eric Clapton', 'Unplugged (Live)', ['Eric Clapton'], 'Unplugged', ['Live'])).toBe(true);

@@ -35,10 +35,10 @@ describe('missingListsFor', () => {
     });
 
     // The slskd job checks a file's length against it, where the match filters ask for that
-    it('keeps the track length for slskd', async () => {
-        const result = await missingListsFor([track('a', { duration_ms: 200_000 })]);
+    it('keeps the track length for slskd, and its ISRC for the Lidarr job', async () => {
+        const result = await missingListsFor([track('a', { duration_ms: 200_000, isrc: 'USCH30100008' })]);
 
-        expect(result.slskd[0]).toMatchObject({ duration_ms: 200_000 });
+        expect(result.slskd[0]).toMatchObject({ duration_ms: 200_000, isrc: 'USCH30100008' });
     });
 
     it('sends a local file to Lidarr only, and a track with no known album to the track lists only', async () => {

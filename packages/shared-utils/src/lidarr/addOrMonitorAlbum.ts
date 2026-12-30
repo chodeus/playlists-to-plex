@@ -31,6 +31,8 @@ export type AddOrMonitorOutcome = {
     listing?: UnmappedListing;
     /** Lidarr's album does not list the required release: MusicBrainz may have moved it to another group since it was cached. */
     releaseNotListed?: true;
+    /** Lidarr's id of the album when it was not searched because Lidarr keeps the release it has. */
+    settledAlbumId?: number;
 };
 
 /** The release getMusicBrainzIds found for the album, if any. */
@@ -77,7 +79,7 @@ export async function pinAndSearch(lidarrAlbum: LidarrLookupResult, found: Found
     // Its own read decides the pin and says what happened, even if the wait gave up just before Lidarr finished
     const outcome = await monitorAndSearchAlbum(lidarrAlbum.foreignAlbumId, settings.url, apiKey, release);
 
-    return { result, ok: outcome.success, message: outcome.message, ...await refusedListing(outcome, lidarrAlbum.foreignAlbumId, found.releaseId) };
+    return { result, ok: outcome.success, message: outcome.message, settledAlbumId: outcome.settledAlbumId, ...await refusedListing(outcome, lidarrAlbum.foreignAlbumId, found.releaseId) };
 }
 
 /** The row a refused search gets; a release Lidarr does not list also has its cached mapping rechecked. */

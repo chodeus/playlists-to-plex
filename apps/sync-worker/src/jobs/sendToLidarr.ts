@@ -11,8 +11,8 @@ import { updateSyncTypeProgress } from "../utils/updateSyncTypeProgress";
 const REFRESH_WAIT_MS = 60 * 60_000;
 const OTHER_EDITION_MESSAGE = 'Not searched: this run already sent another edition of this album, and Lidarr holds one release per album';
 
-/** An album looked up in MusicBrainz and Lidarr; its log is finished once it is sent. */
-export type ResolvedAlbum = { album: LidarrAlbumData; albumLog: LidarrSyncLog; lidarrAlbum: LidarrLookupResult; release: FoundRelease };
+/** An album looked up in MusicBrainz and Lidarr; sending it finishes its log, and sets settledAlbumId as its outcome has it. */
+export type ResolvedAlbum = { album: LidarrAlbumData; albumLog: LidarrSyncLog; lidarrAlbum: LidarrLookupResult; release: FoundRelease; settledAlbumId?: number };
 
 /** Sends the albums and returns their finished logs: every add first, since Lidarr's searches take minutes and hold up its refreshes. */
 export async function sendToLidarr(resolved: ResolvedAlbum[], settings: LidarrAddSettings, apiKey: string) {
@@ -99,8 +99,12 @@ function onePerArtist(albums: ResolvedAlbum[]) {
 const failed = (error: unknown): AddOrMonitorOutcome => ({ result: 'failed', ok: false, message: error instanceof Error ? error.message : 'Unknown error' });
 
 /** Finishes the album's log, and its row on the "Not in MusicBrainz" list. */
-async function finish({ album, albumLog }: ResolvedAlbum, outcome: AddOrMonitorOutcome) {
-    const { ok, result, message } = await updateListing(album, outcome).then(() => outcome, failed);
+async function finish(item: ResolvedAlbum, outcome: AddOrMonitorOutcome) {
+    const { album, albumLog } = item;
+    item.settledAlbumId = outcome.settledAlbumId;
+
+    // Another release sent for a song says nothing about the song's own album, which keeps its row
+    const { ok, result, message } = albumLog.for_song ? outcome : await updateListing(album, outcome).then(() => outcome, failed);
 
     albumLog.status = ok ? 'success' : 'error';
     if (result === 'not_found')

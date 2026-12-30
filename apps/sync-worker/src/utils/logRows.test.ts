@@ -54,6 +54,13 @@ describe('the rows of the logs', () => {
         expect(lidarrRow({ ...album, status: 'success', error: 'Already in Lidarr' })).toMatchObject({ kind: 'ok', word: 'Success', note: undefined });
     });
 
+    it('says which song an album was sent for, beside what went wrong', () => {
+        const album: LidarrSyncLog = { id: '1', artist_name: 'Billy Idol', album_name: 'Billy Idol', start: START, status: 'success', error: 'Album set to monitored, search triggered', musicbrainz_album_id: 'g1', for_song: 'White Wedding' };
+
+        expect(lidarrRow(album).note).toBe('For the song “White Wedding”, which its own album cannot bring.');
+        expect(lidarrRow({ ...album, status: 'error', error: 'Root folder is full' }).note).toBe('For the song “White Wedding”, which its own album cannot bring. Root folder is full');
+    });
+
     it('says of a song whether SLSKD has it', () => {
         const song: SlskdSyncLog = { id: '1', artist_name: 'Muse', track_name: 'Mercy', start: START, status: 'queued' };
 

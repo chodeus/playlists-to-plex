@@ -2,11 +2,11 @@ import { search as musicSearch } from "@spotify-to-plex/music-search/functions/s
 import { failedMark } from "@spotify-to-plex/music-search/utils/failedMark";
 import { filterOutWords } from "@spotify-to-plex/music-search/utils/filterOutWords";
 import { Track } from "@spotify-to-plex/music-search/types/Track";
+import { plainIsrc } from "@spotify-to-plex/shared-utils/music/plainIsrc";
 import { TidalMusicSearchApproach } from "../types/TidalMusicSearchApproach";
 import { TidalMusicSearchTrack } from "../types/TidalMusicSearchTrack";
 import { SearchQuery } from "../types/SearchResponse";
 import { TidalTrack } from "../types/TidalTrack";
-import { plainIsrc } from "../utils/plainIsrc";
 import { sameRecording } from "../utils/sameRecording";
 import { searchByIsrc } from "../utils/searchByIsrc";
 import { searchForTrack } from "../utils/searchForTrack";

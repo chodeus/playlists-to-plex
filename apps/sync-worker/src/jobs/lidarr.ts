@@ -20,6 +20,7 @@ import { listedUnmapped, pruneUnmapped, readUnmappedAlbums, recordAwaitingLidarr
 import { runExclusive } from "@spotify-to-plex/shared-utils/utils/syncLock";
 import { mergeAlbums } from "../utils/missingLists";
 import { addMissingAlbums } from "../utils/addMissingAlbums";
+import { findOtherReleases } from "./findOtherReleases";
 import { sendToLidarr, type ResolvedAlbum } from "./sendToLidarr";
 
 // Outage waits in a row, with no answer from MusicBrainz between them: an answer from the cache says nothing about it
@@ -34,8 +35,7 @@ type MusicBrainzIds = Awaited<ReturnType<typeof getMusicBrainzIds>>;
 const unanswered = (ids: MusicBrainzIds) => ids.status === 'unavailable' || (ids.status === 'found' && ids.unconfirmed);
 
 /** A run's MusicBrainz lookup: an album that meets an outage waits it out and asks once more, until MusicBrainz answers nothing over five waits in a row or the run has waited thirty times. */
-function musicBrainzLookup() {
-    const patientUntil = Date.now() + PATIENT_FOR_MS;
+function musicBrainzLookup(patientUntil: number) {
     let waits = 0;
     let waitsInAll = 0;
     let answersSeen = musicBrainzAnswers();
@@ -165,7 +165,9 @@ async function runLidarr() {
 
         // Process each album
         const toSend: ResolvedAlbum[] = [];
-        const lookUpMusicBrainz = musicBrainzLookup();
+        const notInMusicBrainz: LidarrAlbumData[] = [];
+        const patientUntil = Date.now() + PATIENT_FOR_MS;
+        const lookUpMusicBrainz = musicBrainzLookup(patientUntil);
 
         for (const [i, album] of newFirst(albums).entries()) {
             // Update progress
@@ -216,6 +218,7 @@ async function runLidarr() {
                     // "this album does not exist", and it is retried next sync
                     const unavailable = musicBrainzIds.status === 'unavailable';
                     updateUnmappedAlbums(list => (unavailable ? list : recordUnmapped(list, album)));
+                    notInMusicBrainz.push(...(unavailable ? [] : [album]));
 
                     albumLog.status = unavailable ? 'error' : 'not_found';
                     albumLog.error = unavailable ? 'MusicBrainz unavailable, retrying next sync' : 'No MusicBrainz entry found';
@@ -260,6 +263,12 @@ async function runLidarr() {
 
         // STEP 3 once all are looked up: a new artist's first add must name every album of it this run sends
         for (const albumLog of await sendToLidarr(toSend, settings, apiKey))
+            lidarrLogs[albumLog.id] = albumLog;
+
+        // STEP 4: a song that its album cannot bring can be on another release of its artist
+        const others = await findOtherReleases(notInMusicBrainz, toSend, { settings, apiKey }, patientUntil);
+
+        for (const albumLog of await sendToLidarr(others, settings, apiKey))
             lidarrLogs[albumLog.id] = albumLog;
 
         // Save Lidarr logs

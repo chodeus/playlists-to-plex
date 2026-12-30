@@ -40,6 +40,13 @@ export function titleNumbers(title: string) {
     return (foldedWords(title.replace(THOUSANDS, '')).match(NUMBER) ?? []).map(word => numberOf(word)).filter(Boolean);
 }
 
+const IN_FULL: Record<string, string> = { vol: 'volume', pt: 'part' };
+
+/** The words of a title with its numbers as digits: "Hits, Vol. Two" and "Hits Volume 2" both read "hits volume 2". */
+export function wordsWithDigits(title: string) {
+    return foldedWords(title.replace(/&/g, ' and ').replace(THOUSANDS, '')).replace(NUMBER, word => IN_FULL[word] ?? (numberOf(word) || word));
+}
+
 /** Whether the first list has a number more often than the second. */
 function hasMore(numbers: string[], others: string[]) {
     const count = (list: string[], wanted: string) => list.filter(number => number === wanted).length;
