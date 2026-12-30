@@ -142,6 +142,21 @@ describe('getMusicBrainzIds, for a Spotify album MusicBrainz has no link to', ()
         expect(links()).toEqual([expect.objectContaining({ musicbrainz_release_group_id: releaseGroupId })]);
     });
 
+    it('keeps the album another process saves during the lookup', async () => {
+        const saved = { spotify_album_id: 'other', musicbrainz_release_group_id: 'rg-other', musicbrainz_artist_id: 'ar-2', musicbrainz_release_id: null, musicbrainz_release_required: false, edition_asked: true, cached_at: Date.now() };
+        underBarcode([{ id: 'wanted' }]);
+        const byBarcode = getMock.getMockImplementation();
+        getMock.mockImplementation(async (url: string) => {
+            writeFileSync(linksPath(), JSON.stringify([saved]));
+
+            return byBarcode?.(url);
+        });
+
+        await lookUp();
+
+        expect(links()).toEqual([saved, expect.objectContaining({ spotify_album_id: ALBUM, musicbrainz_release_id: 'wanted' })]);
+    });
+
     it('answers by the names but caches neither a find nor a miss when Spotify does not answer: the next run asks for the barcode again', async () => {
         underBarcode([{ id: 'rel-digital' }]);
         editionMock.mockResolvedValue({ answered: false });

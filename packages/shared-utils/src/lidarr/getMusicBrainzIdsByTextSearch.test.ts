@@ -116,6 +116,25 @@ describe('getMusicBrainzIdsByTextSearch', () => {
         expect(await getMusicBrainzIdsByTextSearch("Guns N' Roses", 'Chinese Democracy')).toMatchObject({ releaseGroupId: 'ALBUM' });
     });
 
+    it("keeps to the artist's own single when only the other singer has an album of the name", async () => {
+        const group = (id: string, name: string, type: string) => ({ id, title: 'Anastacia', 'primary-type': type, 'artist-credit': [{ name, artist: { id: name, name, 'sort-name': name } }] });
+        getMock.mockResolvedValue({ data: { 'release-groups': [group('OTHERS', 'Anastácia', 'Album'), group('OWN', 'Anastacia', 'Single')] } });
+        askSingle.mockResolvedValue(false);
+
+        expect(await getMusicBrainzIdsByTextSearch('Anastacia', 'Anastacia')).toMatchObject({ releaseGroupId: 'OWN' });
+        expect(askSingle).not.toHaveBeenCalled();
+    });
+
+    it('does not ask of two titles that are each only near the album, and takes the first', async () => {
+        const group = (id: string, title: string, type: string) => ({ id, title, 'primary-type': type, 'artist-credit': [{ name: 'Muse', artist: { id: 'ARTIST', name: 'Muse', 'sort-name': 'Muse' } }] });
+        const groups = [group('NEAR', 'Everybody Needs a Kiss Tonight', 'Single'), group('FAR', 'Everybody Needs a Kiss Tonight Baby', 'Album')];
+        getMock.mockImplementation(async (url: string) => ({ data: url.includes('/release-group/') ? { 'release-groups': groups } : { releases: [] } }));
+        askSingle.mockResolvedValue(false);
+
+        expect(await getMusicBrainzIdsByTextSearch('Muse', 'Everybody Needs a Kiss Tonite')).toMatchObject({ releaseGroupId: 'NEAR' });
+        expect(askSingle).not.toHaveBeenCalled();
+    });
+
     // MusicBrainz files "The Longest Road", nine tracks on Spotify, as a single
     it('takes the only one with the title whatever the store calls it, and does not ask', async () => {
         askSingle.mockResolvedValue(false);

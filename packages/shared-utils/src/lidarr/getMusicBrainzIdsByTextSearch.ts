@@ -103,8 +103,11 @@ async function bestMatch(candidates: Candidate[], artistName: string, albumName:
     // "Meteora (20th Anniversary Edition)" is an album beside "Meteora"
     const isOtherTitle = (candidate: Candidate) => Number(!sameFullTitle(candidate.title, albumName));
     const order = (a: Candidate, b: Candidate) => rankOf(a) - rankOf(b) || isOtherTitle(a) - isOtherTitle(b) || isOtherArtist(a) - isOtherArtist(b);
-    const matches = albums.sort(order);
-    const best = await ofStoreKind(matches.filter(match => matches[0] && order(match, matches[0]) === 0), askSingle);
+    const [first, ...others] = albums.sort(order);
+    if (!first)
+        return undefined;
+
+    const best = await ofStoreKind([first, ...others.filter(other => order(first, other) === 0 && sameBaseTitle(first.title, other.title))], askSingle);
     const artistId = best?.credits?.[0]?.artist?.id;
     if (!best || !artistId)
         return undefined;
@@ -119,7 +122,7 @@ async function bestMatch(candidates: Candidate[], artistName: string, albumName:
 
 /**
  * Get MusicBrainz IDs using text search (fallback method)
- * Uses artist and album names to search MusicBrainz, and asks the store only when an album and a single share the title
+ * Uses artist and album names to search MusicBrainz, and asks the store only when an album and a group of another type share the title
  */
 export async function getMusicBrainzIdsByTextSearch(artistName: string, albumName: string, askSingle: AskSingle): Promise<MusicBrainzLookup> {
     // Fielded first so the words land in the right fields; the loose query is a second chance.
