@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { areOtherEditions, isOtherRecording } from './isOtherRecording';
+import { areOtherEditions, isOtherRecording, sameNumberedTitle } from './isOtherRecording';
 
 describe('isOtherRecording', () => {
     it.each([
@@ -36,6 +36,21 @@ describe('isOtherRecording', () => {
         ['Beyonce\u0301’s', 'Beyoncés']
     ])('"%s" in the group "%s" is the same recording', (release, group) => {
         expect(isOtherRecording(release, group)).toBe(false);
+    });
+});
+
+describe('sameNumberedTitle', () => {
+    it.each([
+        ['White Wedding, Pt. 1', 'White Wedding (Part 1)', true],
+        ['White Wedding, Pt. 1', 'White Wedding, Pt. 2', false],
+        ["New Wave Hits Of The 80's, Vol. Two", 'New Wave Hits of the 80s Volume 2', true],
+        ["Rock 'n' Roll Love Songs", 'Rock & Roll Love Songs', true],
+        ['New Wave Hits Of The 80s', 'New Wave Club Hits of the 80s', false],
+        // Labels are set aside, as for sameBaseTitle
+        ['White Wedding', 'White Wedding (feat. Steve Stevens) - 2001 Remaster', true],
+        ['Cola', 'Cola (Robin Schulz remix)', false]
+    ])('"%s" and "%s": %s', (a, b, same) => {
+        expect(sameNumberedTitle(a, b)).toBe(same);
     });
 });
 

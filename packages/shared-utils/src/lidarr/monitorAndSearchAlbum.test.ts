@@ -1,6 +1,6 @@
 import axios from 'axios';
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
-import { canSearch, monitorAndSearchAlbum, NOT_LOADED_MESSAGE } from './monitorAndSearchAlbum';
+import { monitorAndSearchAlbum, NOT_LOADED_MESSAGE } from './monitorAndSearchAlbum';
 
 vi.mock('axios', () => ({
     default: { get: vi.fn(), put: vi.fn(), post: vi.fn(), isAxiosError: () => false }
@@ -32,7 +32,7 @@ describe('monitorAndSearchAlbum', () => {
         const outcome = await monitorAndSearchAlbum('rg-1', 'http://lidarr:8686', 'key');
 
         expect(searched()).toBe(false);
-        expect(outcome).toEqual({ success: true, message: 'Album complete in Lidarr, not searched', settledAlbumId: 7 });
+        expect(outcome).toEqual({ success: true, message: 'Album complete in Lidarr, not searched' });
     });
 
     it('searches an album with tracks missing', async () => {
@@ -120,14 +120,14 @@ describe('monitorAndSearchAlbum', () => {
         });
 
         it.each([
-            ['is complete', { ...empty, statistics: { trackFileCount: 1, totalTrackCount: 1 } }, { message: 'Album complete in Lidarr, not searched', settledAlbumId: 7 }],
-            ['is pinned already', { ...empty, anyReleaseOk: false, releases: releases.map(release => ({ ...release, monitored: release.id === 2 })) }, { message: 'Album already monitored, search triggered' }]
-        ])('does not mind a refresh of an album that %s', async (_case, album, outcome) => {
+            ['is complete', { ...empty, statistics: { trackFileCount: 1, totalTrackCount: 1 } }, 'Album complete in Lidarr, not searched'],
+            ['is pinned already', { ...empty, anyReleaseOk: false, releases: releases.map(release => ({ ...release, monitored: release.id === 2 })) }, 'Album already monitored, search triggered']
+        ])('does not mind a refresh of an album that %s', async (_case, album, message) => {
             lidarrHas(album);
             const { data: albums } = await axios.get('album');
             getMock.mockImplementation(async (url: string) => ({ data: url.endsWith('/command') ? [{ id: 1, name: 'RefreshArtist', status: 'started', body: { artistIds: [1] } }] : albums }));
 
-            expect(await monitorAndSearchAlbum('rg-1', 'http://lidarr:8686', 'key', pinTo('rel-spotify'))).toEqual({ success: true, ...outcome });
+            expect(await monitorAndSearchAlbum('rg-1', 'http://lidarr:8686', 'key', pinTo('rel-spotify'))).toEqual({ success: true, message });
         });
 
         it("says so when Spotify's release is not in Lidarr's list, and still searches", async () => {
@@ -245,11 +245,11 @@ describe('monitorAndSearchAlbum', () => {
             ["it is not in Lidarr's list", emptyCola, 'rel-elsewhere',
                 { message: "The wanted release is a different recording, and Lidarr's metadata does not list it", releaseNotListed: true }],
             ['the album has files of another release', { ...emptyCola, statistics: { trackFileCount: 1, totalTrackCount: 2 } }, 'rel-remix',
-                { message: 'Lidarr\'s album "Cola" is set to its release "Cola" and holds one release per album, so this one was not searched', heldRelease: 'Cola', settledAlbumId: 7 }],
+                { message: 'Lidarr\'s album "Cola" is set to its release "Cola" and holds one release per album, so this one was not searched', heldRelease: 'Cola' }],
             ['the album is complete with another release', { ...emptyCola, statistics: { trackFileCount: 2, totalTrackCount: 2 } }, 'rel-remix',
-                { message: 'Lidarr\'s album "Cola" is set to its release "Cola" and holds one release per album, so this one was not searched', heldRelease: 'Cola', settledAlbumId: 7 }],
+                { message: 'Lidarr\'s album "Cola" is set to its release "Cola" and holds one release per album, so this one was not searched', heldRelease: 'Cola' }],
             ['the album is pinned to another release, even by hand', { ...emptyCola, anyReleaseOk: false }, 'rel-remix',
-                { message: 'Lidarr\'s album "Cola" is set to its release "Cola" and holds one release per album, so this one was not searched', heldRelease: 'Cola', settledAlbumId: 7 }]
+                { message: 'Lidarr\'s album "Cola" is set to its release "Cola" and holds one release per album, so this one was not searched', heldRelease: 'Cola' }]
         ])('is not searched when %s', async (_case, album, releaseId, refusal) => {
             lidarrHas(album);
 
@@ -260,21 +260,12 @@ describe('monitorAndSearchAlbum', () => {
             expect(outcome).toEqual({ success: false, ...refusal });
         });
 
-        it.each([
-            ['lacks tracks', emptyCola, 'rel-remix', true],
-            ['is complete with this release', { ...emptyCola, releases: remixSelected, statistics: { trackFileCount: 2, totalTrackCount: 2 } }, 'rel-remix', false],
-            ['has files of another release', { ...emptyCola, statistics: { trackFileCount: 1, totalTrackCount: 2 } }, 'rel-remix', false],
-            ['does not list this release', emptyCola, 'rel-elsewhere', false]
-        ])('says beforehand whether an album that %s can be searched', (_case, album, releaseId, searchable) => {
-            expect(canSearch({ id: 7, foreignAlbumId: 'rg-1', monitored: true, artistId: 1, ...album }, required(releaseId))).toBe(searchable);
-        });
-
         it('counts as complete when Lidarr holds every track of it', async () => {
             lidarrHas({ ...emptyCola, releases: remixSelected, statistics: { trackFileCount: 2, totalTrackCount: 2 } });
 
             const outcome = await monitorAndSearchAlbum('rg-1', 'http://lidarr:8686', 'key', required('rel-remix'));
 
-            expect(outcome).toEqual({ success: true, message: 'Album complete in Lidarr, not searched', settledAlbumId: 7 });
+            expect(outcome).toEqual({ success: true, message: 'Album complete in Lidarr, not searched' });
         });
 
         describe('pinned in Lidarr', () => {
@@ -292,20 +283,20 @@ describe('monitorAndSearchAlbum', () => {
 
                 expect(putMock).not.toHaveBeenCalled();
                 expect(searched()).toBe(false);
-                expect(outcome).toEqual({ success: false, message: held, heldRelease: 'Cola (Robin Schulz remix)', settledAlbumId: 7 });
+                expect(outcome).toEqual({ success: false, message: held, heldRelease: 'Cola (Robin Schulz remix)' });
             });
 
             // Not "complete": the files are the remix's
             it('keeps the original out once the remix is complete', async () => {
                 lidarrHas({ ...pinnedRemix, statistics: { trackFileCount: 2, totalTrackCount: 2 } });
 
-                expect(await monitorAndSearchAlbum('rg-1', 'http://lidarr:8686', 'key')).toEqual({ success: false, message: held, heldRelease: 'Cola (Robin Schulz remix)', settledAlbumId: 7 });
+                expect(await monitorAndSearchAlbum('rg-1', 'http://lidarr:8686', 'key')).toEqual({ success: false, message: held, heldRelease: 'Cola (Robin Schulz remix)' });
             });
 
             it('keeps another remix out', async () => {
                 lidarrHas({ ...pinnedRemix, releases: [...remixSelected, { id: 3, foreignReleaseId: 'rel-dub', title: 'Cola (Dub)', monitored: false }] });
 
-                expect(await monitorAndSearchAlbum('rg-1', 'http://lidarr:8686', 'key', required('rel-dub'))).toEqual({ success: false, message: held, heldRelease: 'Cola (Robin Schulz remix)', settledAlbumId: 7 });
+                expect(await monitorAndSearchAlbum('rg-1', 'http://lidarr:8686', 'key', required('rel-dub'))).toEqual({ success: false, message: held, heldRelease: 'Cola (Robin Schulz remix)' });
                 expect(searched()).toBe(false);
             });
         });

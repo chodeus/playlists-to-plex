@@ -1,5 +1,6 @@
 import { albumBaseTitle, editionNames } from './albumBaseTitle';
 import { foldedWords, withoutApostrophes } from './foldedWords';
+import { wordsWithDigits } from './titleNumbers';
 
 function sameWords(a: string, b: string, read: (title: string) => string) {
     const folded = (title: string) => foldedWords(read(title).replace(/&/g, ' and '));
@@ -16,6 +17,11 @@ export function sameFullTitle(a: string, b: string) {
 /** Whether two album titles match as `sameFullTitle` has it, with their edition labels set aside too. */
 export function sameBaseTitle(a: string, b: string) {
     return sameWords(a, b, albumBaseTitle);
+}
+
+/** Whether two titles match as `sameBaseTitle` has it, or once their numbers are written alike: "Hits, Vol. Two" is "Hits Volume 2". */
+export function sameNumberedTitle(a: string, b: string) {
+    return sameBaseTitle(a, b) || wordsWithDigits(albumBaseTitle(a)) === wordsWithDigits(albumBaseTitle(b));
 }
 
 /** Whether a release is another recording than its group's title, such as a remix in the original single's group ("Fame (2009)" counts). */

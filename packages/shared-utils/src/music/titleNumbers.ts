@@ -42,9 +42,12 @@ export function titleNumbers(title: string) {
 
 const IN_FULL: Record<string, string> = { vol: 'volume', pt: 'part' };
 
-/** The words of a title with its numbers as digits: "Hits, Vol. Two" and "Hits Volume 2" both read "hits volume 2". */
+/** The words of a title with its numbers as digits: "Hits of the 80's, Vol. Two" and "Hits Of The 80s Volume 2" are the same. */
 export function wordsWithDigits(title: string) {
-    return foldedWords(title.replace(/&/g, ' and ').replace(THOUSANDS, '')).replace(NUMBER, word => IN_FULL[word] ?? (numberOf(word) || word));
+    const joined = title.replace(/&|['‘’]n['‘’]/gi, ' and ');
+    const plain = joined.replace(/['‘’]/g, '').replace(THOUSANDS, '');
+
+    return foldedWords(plain).replace(NUMBER, word => IN_FULL[word] ?? (numberOf(word) || word));
 }
 
 /** Whether the first list has a number more often than the second. */

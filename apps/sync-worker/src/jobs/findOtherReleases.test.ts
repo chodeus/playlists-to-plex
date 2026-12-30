@@ -15,23 +15,24 @@ const [HITS, SINGLE] = ['4KBAfihzXfKTlGVFeftkVZ', '59gXCMfpvxJkU8A2t49M2C'];
 const [WEDDING, OUT_LOUD] = ['USCH30100008', 'GB2LD2310091'];
 
 type Track = { title: string; duration: number; hasFile: boolean; foreignRecordingId: string };
-type Album = { id: number; group: string; title: string; tracks: Track[]; anyReleaseOk: boolean; release: string };
+type Album = { id: number; group: string; title: string; tracks: Track[]; anyReleaseOk: boolean; release: string; others: string[] };
 
 const track = (title: string, hasFile: boolean, foreignRecordingId = `rec-${title}`, duration = 252_000): Track => ({ title, duration, hasFile, foreignRecordingId });
 const song = (id: string, name: string, albumId: string, isrc: string, duration_ms = 252_000) => ({ spotify_id: id, artist_name: 'Artist', track_name: name, album_name: 'Any', spotify_album_id: albumId, duration_ms, isrc });
 const release = (title: string, tracks = 10, types: string[] = []) => ({ id: `rel-${title}`, title, status: 'Official', 'track-count': tracks, 'release-group': { id: `rg-${title}`, title, 'secondary-types': types } });
-const recording = (id: string, ...releases: object[]) => ({ recordings: [{ id, length: 252_000, 'artist-credit': [{ artist: { id: 'ar' } }], releases }] });
+const recording = (id: string, ...releases: object[]) => ({ recordings: [{ id, title: 'As MusicBrainz has it', length: 252_000, 'artist-credit': [{ name: 'Artist', artist: { id: 'ar', name: 'Artist' } }], releases }] });
 
 let dir: string;
 let library: Map<string, Album>;
 let searches: string[];
+let commands: string[];
 let asked: string[];
 let recordings: Record<string, object | Error>;
 
 const write = (name: string, data: unknown) => { writeFileSync(join(dir, name), JSON.stringify(data)) };
 const read = (name: string) => JSON.parse(readFileSync(join(dir, name), 'utf8'));
 const inLidarr = (title: string, tracks: Track[], extra: Partial<Album> = {}) => {
-    library.set(`rg-${title}`, { id: library.size + 1, group: `rg-${title}`, title, tracks, anyReleaseOk: true, release: title, ...extra });
+    library.set(`rg-${title}`, { id: library.size + 1, group: `rg-${title}`, title, tracks, anyReleaseOk: true, release: title, others: [], ...extra });
 };
 
 /** The albums of the playlists' missing songs; one with a group is in MusicBrainz, any other is not. */
@@ -41,13 +42,13 @@ const missing = (albums: { id: string; name: string; group?: string }[], songs: 
     write('playlists_sync_state.json', { p1: { synced_at: 1, missing: { spotify: [], tidal: [], lidarr: [], slskd: songs } } });
 };
 
-const albumOf = ({ id, group, title, tracks, anyReleaseOk, release: selected }: Album) => ({
+const albumOf = ({ id, group, title, tracks, anyReleaseOk, release: selected, others }: Album) => ({
     id, foreignAlbumId: group, title, monitored: true, artistId: 1, anyReleaseOk,
-    releases: [{ id: 1, foreignReleaseId: `rel-${selected}`, title: selected, monitored: true }],
+    releases: [selected, ...others].map((name, i) => ({ id: i + 1, foreignReleaseId: `rel-${name}`, title: name, monitored: i === 0 })),
     statistics: { trackFileCount: tracks.filter(({ hasFile }) => hasFile).length, totalTrackCount: tracks.length }
 });
 
-const refused = () => Object.assign(new Error('Request failed with status code 400'), { isAxiosError: true, response: { status: 400, headers: {} } });
+const refused = (status = 400) => Object.assign(new Error(`Request failed with status code ${status}`), { isAxiosError: true, response: { status, headers: {} } });
 
 /** What MusicBrainz and Lidarr answer. Lidarr's metadata has every release group asked for. */
 async function answer(address: string) {
@@ -105,11 +106,13 @@ describe('syncLidarr with a song that its album cannot bring', () => {
         write('lidarr.json', { enabled: true, url: 'http://lidarr.test', root_folder_path: '/m', quality_profile_id: 1, metadata_profile_id: 1, auto_sync: true });
         library = new Map();
         searches = [];
+        commands = [];
         asked = [];
         recordings = { [WEDDING]: recording('rec-Wedding', release('Billy Idol'), release('Haunted Hits', 5, ['Compilation'])) };
         (axios.get as unknown as Mock).mockImplementation(answer);
         (axios.put as unknown as Mock).mockResolvedValue({ data: {} });
         (axios.post as unknown as Mock).mockImplementation(async (url: string, body: any) => {
+            commands.push(body.name ?? `add ${body.title}`);
             if (url.endsWith('/album'))
                 inLidarr(body.title, [track('Not yet', false)]);
 
@@ -165,11 +168,12 @@ describe('syncLidarr with a song that its album cannot bring', () => {
     });
 
     it.each([
-        ['by its title', track('White Wedding', true, 'rec-other'), []],
-        ['by its recording', track('Weisse Hochzeit', true, 'rec-Wedding'), [WEDDING]]
-    ])('sends nothing when the complete album has the song, known %s', async (_case, own, questions) => {
+        ['by its title', 'White Wedding', track('White Wedding', true, 'rec-other'), []],
+        ['by its title without a label', 'White Wedding, Pt. 1 - 2001 Remaster', track('White Wedding (Part 1)', true, 'rec-other'), []],
+        ['by its recording', 'White Wedding', track('Weisse Hochzeit', true, 'rec-Wedding'), [WEDDING]]
+    ])('sends nothing when the complete album has the song, known %s', async (_case, name, own, questions) => {
         inLidarr('Club Hits', [own]);
-        missing([theHits], [wedding]);
+        missing([theHits], [song('s1', name, HITS, WEDDING)]);
 
         await run();
 
@@ -187,10 +191,52 @@ describe('syncLidarr with a song that its album cannot bring', () => {
         expect(searches).toEqual(['Billy Idol']);
     });
 
+    it('looks further when the version that Lidarr keeps lists the song without a file of it', async () => {
+        inLidarr('Club Hits', [track('White Wedding', false, 'rec-Wedding'), track('White Wedding (Remix)', false, 'rec-remix', 400_000)], { anyReleaseOk: false, release: 'White Wedding (Remix)' });
+        missing([theHits], [wedding]);
+
+        await run();
+
+        expect(searches).toEqual(['Billy Idol']);
+    });
+
+    it('asks nothing when the run searches the album of the song', async () => {
+        inLidarr('Club Hits', [track('Rapture', true), track('White Wedding', false)]);
+        missing([theHits], [wedding]);
+
+        await run();
+
+        expect(asked).toEqual([]);
+        expect(searches).toEqual(['Club Hits']);
+    });
+
+    // Lidarr's searches hold up its refreshes for minutes, so an album added after one would not load in time
+    it('adds the release for a song before the first search of the run', async () => {
+        inLidarr('Club Hits', [track('Rapture', true)]);
+        missing([theHits, { id: SINGLE, name: 'Easy', group: 'rg-Easy' }], [wedding]);
+
+        await run();
+
+        expect(commands.filter(name => name !== 'RefreshAlbum')).toEqual(['add Easy', 'add Billy Idol', 'AlbumSearch', 'AlbumSearch']);
+    });
+
+    // Its loaded tracks are the selected release's
+    it('has Lidarr select the release with the song on an album it has another release of', async () => {
+        inLidarr('Club Hits', [track('Rapture', true)]);
+        inLidarr('Billy Idol', [track('Hot in the City', false)], { release: 'Billy Idol (US)', others: ['Billy Idol'] });
+        missing([theHits], [wedding]);
+
+        await run();
+
+        expect(searches).toEqual(['Billy Idol']);
+        const [, sent] = (axios.put as unknown as Mock).mock.calls.at(-1) as [string, { releases: { title: string; monitored: boolean }[] }];
+        expect(sent.releases.filter(({ monitored }) => monitored).map(({ title }) => title)).toEqual(['Billy Idol']);
+    });
+
     it('passes over a release that Lidarr has complete without the song', async () => {
         inLidarr('Club Hits', [track('Rapture', true)]);
         inLidarr('Billy Idol', [track('Hot in the City', true)]);
-        missing([theHits], [wedding]);
+        missing([theHits, { id: SINGLE, name: 'Billy Idol', group: 'rg-Billy Idol' }], [wedding]);
 
         await run();
 
@@ -205,6 +251,95 @@ describe('syncLidarr with a song that its album cannot bring', () => {
         await run();
 
         expect(searches).toEqual([]);
+    });
+
+    // The second release is the lesser choice, so the first alone would not show it
+    it.each([
+        ['Lidarr has a file of the song', true, []],
+        ['the run searches it already', false, ['Billy Idol']]
+    ])('sends no second release when, on another one, %s', async (_case, hasFile, sent) => {
+        recordings[WEDDING] = recording('rec-Wedding', release('Wedding Single', 2), release('Billy Idol'));
+        inLidarr('Club Hits', [track('Rapture', true)]);
+        inLidarr('Billy Idol', [track('White Wedding', hasFile, 'rec-Wedding'), track('Hot in the City', hasFile)]);
+        missing([theHits, { id: SINGLE, name: 'Billy Idol', group: 'rg-Billy Idol' }], [wedding]);
+
+        await run();
+
+        expect(searches).toEqual(sent);
+    });
+
+    it('sends the album for the song when the run has to refuse it for its own playlist entry', async () => {
+        inLidarr('Club Hits', [track('Rapture', true)]);
+        missing([theHits, { id: SINGLE, name: 'Billy Idol Remixes', group: 'rg-Billy Idol' }], [wedding]);
+        write('album_musicbrainz_links.json', (read('album_musicbrainz_links.json') as { spotify_album_id: string }[])
+            .map(link => (link.spotify_album_id === SINGLE ? { ...link, musicbrainz_release_id: 'rel-unlisted', musicbrainz_release_required: true } : link)));
+
+        await run();
+
+        expect(searches).toEqual(['Billy Idol']);
+    });
+
+    it('asks Lidarr for five releases of a song at most', async () => {
+        const unlisted = Array.from({ length: 5 }, (_, i) => ({ ...release(`Single ${i}`, i), title: 'Remixes' }));
+        recordings[WEDDING] = recording('rec-Wedding', ...unlisted.map(single => ({ ...single, id: 'rel-unlisted' })), { ...release('Sixth', 9), title: 'More Remixes', id: 'rel-Sixth' });
+        inLidarr('Club Hits', [track('Rapture', true)]);
+        missing([theHits], [wedding]);
+
+        await run();
+        expect(searches).toEqual([]);
+
+        recordings[WEDDING] = recording('rec-Wedding', ...unlisted.slice(1).map(single => ({ ...single, id: 'rel-unlisted' })), { ...release('Sixth', 9), title: 'More Remixes', id: 'rel-Sixth' });
+        await run();
+        expect(searches).toEqual(['Sixth']);
+    });
+
+    it("asks nothing for a song whose album is searched, when another Spotify album of that name is not in MusicBrainz", async () => {
+        inLidarr('Club Hits', [track('Rapture', true), track('White Wedding', false)]);
+        missing([theHits, { id: SINGLE, name: 'Club Hits' }], [{ ...wedding, album_name: 'Club Hits' }]);
+
+        await run();
+
+        expect(asked).toEqual([]);
+        expect(searches).toEqual(['Club Hits']);
+    });
+
+    // The lists keep one id of an album, and a song keeps its own listing's
+    it('looks for a song that ListenBrainz lists under another release of the album', async () => {
+        const [listed, other, id] = ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', '33333333-3333-4333-8333-333333333333'] as const;
+        recordings[`rid:${id}`] = recording(id, release('Billy Idol'));
+        inLidarr('Club Hits', [track('Rapture', true)]);
+        missing([{ id: listed, name: 'Club Hits', group: 'rg-Club Hits' }], [{ ...song(id, 'White Wedding', other, ''), album_name: 'Club Hits' }]);
+
+        await run();
+
+        expect(searches).toEqual(['Billy Idol']);
+    });
+
+    it('looks once for a song on several playlists, by a listing with an ISRC', async () => {
+        inLidarr('Club Hits', [track('Rapture', true)]);
+        missing([theHits], [wedding]);
+        const { p1 } = read('playlists_sync_state.json');
+        const without = { ...p1, missing: { ...p1.missing, slskd: [{ ...wedding, isrc: undefined }] } };
+        write('playlists_sync_state.json', { p0: without, p1, p2: p1, p3: without });
+
+        await run();
+
+        expect(asked).toEqual([WEDDING]);
+        expect(searches).toEqual(['Billy Idol']);
+    });
+
+    // Busy for longer than one question keeps asking, so the first song's gives up
+    it('waits a MusicBrainz outage out, and then finds the release', async () => {
+        const answers = recordings[WEDDING] ?? {};
+        recordings[WEDDING] = refused(503);
+        setTimeout(() => { recordings[WEDDING] = answers }, 100_000);
+        inLidarr('Club Hits', [track('Rapture', true)]);
+        missing([theHits], [wedding]);
+
+        await run();
+
+        expect(searches).toEqual(['Billy Idol']);
+        expect(console.error).not.toHaveBeenCalled();
     });
 
     it('searches an album once for two songs, and not again when the run already did for another song', async () => {

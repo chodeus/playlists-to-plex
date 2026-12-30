@@ -14,55 +14,18 @@ import { errorSyncType } from "../utils/errorSyncType";
 import { updateSyncTypeProgress } from "../utils/updateSyncTypeProgress";
 import { getMusicBrainzCache } from "@spotify-to-plex/shared-utils/cache/getMusicBrainzCache";
 import { answersInOutage, getMusicBrainzIds } from "@spotify-to-plex/shared-utils/lidarr/getMusicBrainzIds";
-import { askMusicBrainzPatiently, musicBrainzAnswers, musicBrainzDownForMs } from "@spotify-to-plex/shared-utils/lidarr/utils/musicBrainzGet";
 import { lookupLidarrAlbum } from "@spotify-to-plex/shared-utils/lidarr/lookupLidarrAlbum";
 import { listedUnmapped, pruneUnmapped, readUnmappedAlbums, recordAwaitingLidarr, recordUnmapped, updateUnmappedAlbums } from "@spotify-to-plex/shared-utils/lidarr/unmappedAlbums";
 import { runExclusive } from "@spotify-to-plex/shared-utils/utils/syncLock";
 import { mergeAlbums } from "../utils/missingLists";
 import { addMissingAlbums } from "../utils/addMissingAlbums";
+import { patientMusicBrainz } from "../utils/patientMusicBrainz";
 import { findOtherReleases } from "./findOtherReleases";
 import { sendToLidarr, type ResolvedAlbum } from "./sendToLidarr";
 
-// Outage waits in a row, with no answer from MusicBrainz between them: an answer from the cache says nothing about it
-const MAX_OUTAGE_WAITS_IN_A_ROW = 5;
-// And in all: an hour of waiting for a MusicBrainz that comes and goes
-const MAX_OUTAGE_WAITS_PER_RUN = 30;
-// How long a run asks a busy MusicBrainz patiently: with no end, a list of hundreds would hold it for hours
-const PATIENT_FOR_MS = 60 * 60 * 1000;
-
 type MusicBrainzIds = Awaited<ReturnType<typeof getMusicBrainzIds>>;
 
-const unanswered = (ids: MusicBrainzIds) => ids.status === 'unavailable' || (ids.status === 'found' && ids.unconfirmed);
-
-/** A run's MusicBrainz lookup: an album that meets an outage waits it out and asks once more, until MusicBrainz answers nothing over five waits in a row or the run has waited thirty times. */
-function musicBrainzLookup(patientUntil: number) {
-    let waits = 0;
-    let waitsInAll = 0;
-    let answersSeen = musicBrainzAnswers();
-
-    return async (album: LidarrAlbumData, recheckMiss: boolean) => {
-        const lookUp = () => askMusicBrainzPatiently(patientUntil, () => getMusicBrainzIds(album.spotify_album_id, album.artist_name, album.album_name, { recheckMiss, otherReleaseId: album.musicbrainz_release_id }));
-        const ids = await lookUp();
-        // One answer is enough: a busy MusicBrainz can answer an album's address and refuse its search
-        if (musicBrainzAnswers() > answersSeen)
-            waits = 0;
-
-        answersSeen = musicBrainzAnswers();
-        // A search refused outright (403) is "unavailable" too, with no outage to wait out
-        const wait = musicBrainzDownForMs();
-        if (!unanswered(ids) || wait === 0 || waits >= MAX_OUTAGE_WAITS_IN_A_ROW || waitsInAll >= MAX_OUTAGE_WAITS_PER_RUN)
-            return ids;
-
-        waits++;
-        waitsInAll++;
-        console.log(`MusicBrainz unavailable, asking again in ${Math.ceil(wait / 1000)}s: ${album.artist_name} - ${album.album_name}`);
-        await new Promise(resolve => {
-            setTimeout(resolve, wait);
-        });
-
-        return lookUp();
-    };
-}
+const unanswered = (ids: MusicBrainzIds) => ids.status === 'unavailable' || (ids.status === 'found' && !!ids.unconfirmed);
 
 /** Albums this run cannot send without MusicBrainz first: rechecks of the others can use up the run's waits while it is busy. */
 function newFirst(albums: LidarrAlbumData[]) {
@@ -166,8 +129,7 @@ async function runLidarr() {
         // Process each album
         const toSend: ResolvedAlbum[] = [];
         const notInMusicBrainz: LidarrAlbumData[] = [];
-        const patientUntil = Date.now() + PATIENT_FOR_MS;
-        const lookUpMusicBrainz = musicBrainzLookup(patientUntil);
+        const askMusicBrainz = patientMusicBrainz();
 
         for (const [i, album] of newFirst(albums).entries()) {
             // Update progress
@@ -210,7 +172,11 @@ async function runLidarr() {
                 // The web pages write this list too, so each change below re-reads it rather than keeping a copy
                 const listed = listedUnmapped(readUnmappedAlbums(), album.spotify_album_id);
                 const recheckMiss = !!listed && !listed.dismissed;
-                const musicBrainzIds = await lookUpMusicBrainz(album, recheckMiss);
+                const musicBrainzIds = await askMusicBrainz(
+                    `${album.artist_name} - ${album.album_name}`,
+                    () => getMusicBrainzIds(album.spotify_album_id, album.artist_name, album.album_name, { recheckMiss, otherReleaseId: album.musicbrainz_release_id }),
+                    unanswered
+                );
 
                 if (musicBrainzIds.status !== 'found') {
                     // An unreachable MusicBrainz is this run's problem, not a
@@ -261,14 +227,11 @@ async function runLidarr() {
         // The lists' own order: of two editions of an album, each run keeps the same one
         toSend.sort((a, b) => albums.indexOf(a.album) - albums.indexOf(b.album));
 
-        // STEP 3 once all are looked up: a new artist's first add must name every album of it this run sends
-        for (const albumLog of await sendToLidarr(toSend, settings, apiKey))
-            lidarrLogs[albumLog.id] = albumLog;
+        // STEP 3: a song that its album cannot bring can be on another release of its artist
+        const others = await findOtherReleases(notInMusicBrainz, toSend, { settings, apiKey }, askMusicBrainz);
 
-        // STEP 4: a song that its album cannot bring can be on another release of its artist
-        const others = await findOtherReleases(notInMusicBrainz, toSend, { settings, apiKey }, patientUntil);
-
-        for (const albumLog of await sendToLidarr(others, settings, apiKey))
+        // STEP 4 once all are looked up: a new artist's first add must name every album of it this run sends
+        for (const albumLog of await sendToLidarr([...toSend, ...others], settings, apiKey))
             lidarrLogs[albumLog.id] = albumLog;
 
         // Save Lidarr logs

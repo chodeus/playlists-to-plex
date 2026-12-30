@@ -135,6 +135,17 @@ describe('getMusicBrainzIdsByTextSearch', () => {
         expect(askSingle).not.toHaveBeenCalled();
     });
 
+    // Every compilation has this artist, so nothing but the title tells two of them apart
+    it.each([
+        ['New Wave Hits Of The 80s', 'New Wave Club Hits of the 80s', false],
+        ["New Wave Hits Of The 80's, Vol. Two", 'New Wave Hits of the 80s, Volume 2', true]
+    ])('of Various Artists, "%s" and "%s" are one compilation: %s', async (album, title, same) => {
+        const group = { id: 'GROUP', title, 'primary-type': 'Album', 'secondary-types': ['Compilation'], 'artist-credit': [{ name: 'Various Artists', artist: { id: 'VA', name: 'Various Artists', 'sort-name': 'Various Artists' } }] };
+        getMock.mockImplementation(async (url: string) => ({ data: url.includes('/release-group/') ? { 'release-groups': [group] } : { releases: [] } }));
+
+        expect(await getMusicBrainzIdsByTextSearch('Various Artists', album)).toMatchObject({ status: same ? 'found' : 'not-found' });
+    });
+
     // MusicBrainz files "The Longest Road", nine tracks on Spotify, as a single
     it('takes the only one with the title whatever the store calls it, and does not ask', async () => {
         askSingle.mockResolvedValue(false);

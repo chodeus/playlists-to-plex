@@ -6,10 +6,10 @@ const { musicBrainzGet } = await import('../lidarr/utils/musicBrainzGet');
 const { getReleasesOfSong } = await import('./getReleasesOfSong');
 
 const getMock = musicBrainzGet as unknown as Mock;
-const credit = (...ids: string[]) => ids.map(id => ({ artist: { id } }));
+const credit = (...ids: string[]) => ids.map(id => ({ name: id, artist: { id, name: id } }));
 const group = (id: string, title: string, ...types: string[]) => ({ id, title, ...(types.length > 0 && { 'secondary-types': types }) });
 const media = (length?: number) => [{ track: [{ id: 't', length }] }];
-const song = (extra: object) => ({ spotify_id: '6cOlkQOhPS6hRYWZDTREW2', artist_name: 'Artist', track_name: 'Song', ...extra });
+const song = (extra: object) => ({ spotify_id: '6cOlkQOhPS6hRYWZDTREW2', artist_name: 'Singer', track_name: 'Song', ...extra });
 const releasesOf = async (extra: object) => {
     const answer = await getReleasesOfSong(song(extra));
 
@@ -25,9 +25,9 @@ const groupsOf = async (extra: object) => {
 const BILLY = 'ar-billy';
 const WHITE_WEDDING = {
     recordings: [
-        { id: 'rec-intro', length: 70_266, 'artist-credit': credit(BILLY), releases: [{ id: 'rel-intro', title: 'Intro', status: 'Official', 'track-count': 1, 'release-group': group('rg-intro', 'Intro'), media: media(70_266) }] },
+        { id: 'rec-intro', title: 'Song', length: 70_266, 'artist-credit': credit(BILLY), releases: [{ id: 'rel-intro', title: 'Intro', status: 'Official', 'track-count': 1, 'release-group': group('rg-intro', 'Intro'), media: media(70_266) }] },
         {
-            id: 'rec-wedding', length: 252_226, 'artist-credit': credit(BILLY), releases: [
+            id: 'rec-wedding', title: 'Song', length: 252_226, 'artist-credit': credit(BILLY), releases: [
                 { id: 'rel-haunted', title: 'Haunted Hits', status: 'Official', 'track-count': 5, 'release-group': group('rg-haunted', 'Haunted Hits', 'Compilation'), media: media(252_000) },
                 { id: 'rel-boot', title: 'Live Boot', status: 'Bootleg', 'track-count': 2, 'release-group': group('rg-boot', 'Live Boot'), media: media(251_520) },
                 { id: 'rel-pseudo', title: '反逆の歴史', status: 'Pseudo-Release', 'track-count': 3, 'release-group': group('rg-pseudo', 'Pseudo') },
@@ -64,7 +64,7 @@ describe('getReleasesOfSong', () => {
         getMock.mockResolvedValue({
             data: {
                 recordings: [{
-                    id, length: 543_200, 'artist-credit': credit('ar-god'), releases: [
+                    id, title: 'Song', length: 543_200, 'artist-credit': credit('ar-god'), releases: [
                         { id: 'rel-wound', title: 'All Wound Up…', status: 'Official', 'track-count': 11, 'release-group': group('rg-wound', 'All Wound Up…'), media: media(482_000) },
                         { id: 'rel-god', title: 'Godsmack', status: 'Official', 'track-count': 12, 'release-group': group('rg-god', 'Godsmack'), media: media(543_200) }
                     ]
@@ -78,9 +78,24 @@ describe('getReleasesOfSong', () => {
 
     it('takes a release that shares one of the artists of the recording', async () => {
         const release = { id: 'rel-easy', title: 'Easy', status: 'Official', 'track-count': 3, 'artist-credit': credit('ar-cairo', 'ar-dogger'), 'release-group': group('rg-easy', 'Easy'), media: media(180_689) };
-        getMock.mockResolvedValue({ data: { recordings: [{ id: 'rec', length: 180_689, 'artist-credit': credit('ar-cairo', 'ar-turno'), releases: [release] }] } });
+        getMock.mockResolvedValue({ data: { recordings: [{ id: 'rec', title: 'Song', length: 180_689, 'artist-credit': credit('ar-cairo', 'ar-turno'), releases: [release] }] } });
 
         expect(await groupsOf({ isrc: 'GB2LD2310091', duration_ms: 180_689 })).toEqual(['rg-easy']);
+    });
+
+    // MusicBrainz has some ISRCs on another act's song too
+    it.each([
+        ['its title and other artists', 'Song (2001 remaster)', 'Someone', ['rec']],
+        ['its artist and another title', 'Lied', 'Singer', ['rec']],
+        ['neither', 'Lied', 'Someone', []]
+    ])('of a recording with the ISRC and %s', async (_case, title, artist, recordingIds) => {
+        const release = { id: 'rel', title: 'Album', status: 'Official', 'release-group': group('rg', 'Album') };
+        getMock.mockResolvedValue({ data: { recordings: [{ id: 'rec', title, 'artist-credit': credit(artist), releases: [release] }] } });
+
+        const answer = await getReleasesOfSong(song({ isrc: 'GB2LD2310091' }));
+
+        expect(answer.recordingIds).toEqual(recordingIds);
+        expect(answer.releases).toHaveLength(recordingIds.length);
     });
 
     // Searched with any release, Lidarr would take the original single, without the song
@@ -88,7 +103,7 @@ describe('getReleasesOfSong', () => {
         const silence = { id: 'rel-2004', title: 'Silence 2004', status: 'Official', 'track-count': 2, 'release-group': group('rg-silence', 'Silence') };
         const angel = { id: 'rel-angel', title: 'Angel', status: 'Official', 'track-count': 6, 'release-group': group('rg-angel', 'Angel') };
         const original = { id: 'rel-silence', title: 'Silence', status: 'Official', 'track-count': 9, 'release-group': group('rg-silence', 'Silence') };
-        const answers = (...releases: object[]) => getMock.mockResolvedValue({ data: { recordings: [{ id: 'rec', 'artist-credit': credit('ar'), releases }] } });
+        const answers = (...releases: object[]) => getMock.mockResolvedValue({ data: { recordings: [{ id: 'rec', title: 'Song', 'artist-credit': credit('ar'), releases }] } });
         const isrc = 'CAN119800132';
 
         answers(silence, angel);
