@@ -21,7 +21,7 @@ const TRAILING_LABEL = /\s+(?:(?:super|special|limited|expanded|\d+(?:st|nd|rd|t
 const SOUNDTRACK = /(?:^|\s+)OST\s*$/;
 // What a label may say besides "OST": in "Zelda: Ocarina of Time OST" the words before it are title
 const SOUNDTRACK_FILLER = /^(?:the|original|official)?$/i;
-// What a label says up to here is what the album is, or how old: "Music from the Motion Picture", "Tenth Anniversary"
+// An edition's name starts after these: "Music from the Motion Picture, Tour Edition", "Tenth Anniversary Tour Edition"
 const BEFORE_NAME = /[/,:]|\s[–—-]\s|\b(?:soundtrack|motion picture|score|anniversary)\b/i;
 // Words that name no edition: "Expanded and Remastered Edition", "20 Year Edition"
 const NAMELESS_WORDS = /\b(?:the|and|years?)\b/gi;
