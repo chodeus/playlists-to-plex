@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { musicBrainzGet } from './utils/musicBrainzGet';
-import { getMusicBrainzIdsByTextSearch } from './getMusicBrainzIdsByTextSearch';
+import { getMusicBrainzIdsByTextSearch as search } from './getMusicBrainzIdsByTextSearch';
 
 vi.mock('./utils/musicBrainzGet', () => ({ musicBrainzGet: vi.fn() }));
 
@@ -16,6 +16,9 @@ const searchOf = (url: string) => {
 
     return `${pathname.split('/')[3]} ${searchParams.get('query')}`;
 };
+// What Spotify or Apple says of the album, and by default that neither does
+const askSingle = vi.fn<() => Promise<boolean | undefined>>();
+const getMusicBrainzIdsByTextSearch = (artist: string, album: string) => search(artist, album, askSingle);
 const asked = () => getMock.mock.calls.map(([url]) => searchOf(url as string));
 
 const COLA_GROUP = String.raw`release-group artist:"CAMELPHAT" AND releasegroup:"Cola \(Robin Schulz Remix\)"`;
@@ -24,6 +27,7 @@ const COLA_RELEASE = String.raw`release artist:"CAMELPHAT" AND release:"Cola \(R
 
 describe('getMusicBrainzIdsByTextSearch', () => {
     beforeEach(() => {
+        askSingle.mockReset();
         getMock.mockReset();
         getMock.mockImplementation(async (url: string) => {
             const search = searchOf(url);
@@ -80,6 +84,37 @@ describe('getMusicBrainzIdsByTextSearch', () => {
     ])('takes the album of that edition: %s, %s', async (artist, album, releaseGroupId) => {
         expect(await getMusicBrainzIdsByTextSearch(artist, album)).toMatchObject({ status: 'found', releaseGroupId });
         expect(getMock).toHaveBeenCalledTimes(1);
+    });
+
+    // MusicBrainz lists the single of each before the album
+    it.each([
+        ['the album', false, '09474d62-17dd-3a4f-98fb-04c65f38a479'],
+        ['the single', true, '5654269e-ae75-4e91-8c4c-293d20fd81b1'],
+        ["the first of MusicBrainz's list", undefined, '5654269e-ae75-4e91-8c4c-293d20fd81b1']
+    ])('of an album and a single with one title takes %s when the store says single: %s', async (_case, single, releaseGroupId) => {
+        askSingle.mockResolvedValue(single);
+
+        expect(await getMusicBrainzIdsByTextSearch('Linkin Park', 'Meteora')).toMatchObject({ status: 'found', releaseGroupId });
+        expect(askSingle).toHaveBeenCalledTimes(1);
+    });
+
+    // Beside them is an album of the same name by "Anastácia", another singer
+    it.each([[false, '5a71bb55-f0ec-3439-9e85-3a4b41cfba1d'], [true, '3cb1fbc3-06e2-4ba0-a085-8a3a3c9b3317']])("takes the artist's own before the store's kind by another whose name differs in an accent; single: %s", async (single, releaseGroupId) => {
+        askSingle.mockResolvedValue(single);
+
+        expect(await getMusicBrainzIdsByTextSearch('Anastacia', 'Anastacia')).toMatchObject({ status: 'found', releaseGroupId });
+    });
+
+    // MusicBrainz files "The Longest Road", nine tracks on Spotify, as a single
+    it('takes the only one with the title whatever the store calls it, and does not ask', async () => {
+        askSingle.mockResolvedValue(false);
+
+        expect(await getMusicBrainzIdsByTextSearch('KETTAMA', 'Yosemite')).toMatchObject({ status: 'found', releaseGroupId: '663669aa-731a-4659-a4c8-6a4d295bb54e' });
+        expect(askSingle).not.toHaveBeenCalled();
+    });
+
+    it("finds the extended remixes filed as a release in the original's group, and requires that release", async () => {
+        expect(await getMusicBrainzIdsByTextSearch('Tritonal', 'Everafter (Extended Remixes)')).toEqual({ status: 'found', releaseGroupId: '2a46746f-87dc-4d50-b20a-15d5728971a4', artistId: 'bbee6bad-1904-460e-b9f7-9e61fc890673', releaseId: 'c070f74b-817b-4c86-93e6-baeab7654d2d', releaseRequired: true });
     });
 
     it('takes the plain album for an edition MusicBrainz has no album of', async () => {
@@ -204,6 +239,17 @@ describe('getMusicBrainzIdsByTextSearch', () => {
             expect(await getMusicBrainzIdsByTextSearch('Artist', 'Wake Me Up When September Ends (Dub)')).toEqual({
                 status: 'found', releaseGroupId: 'rg-original', artistId: 'ar-1', releaseId: 'rel-dub', releaseRequired: true
             });
+        });
+
+        // Its title is near enough to the original's to pass for it
+        it.each([
+            ['Wake Me Up When September Ends (Remixes)', 'not-found'],
+            ['Wake Me Up When September Ends (Club Mix)', 'not-found'],
+            ['Wake Me Up When September Ends (Radio Mix)', 'found']
+        ])('for "%s", which MusicBrainz lacks, is %s', async (title, status) => {
+            answer([]);
+
+            expect(await getMusicBrainzIdsByTextSearch('Artist', title)).toMatchObject({ status });
         });
 
         // The fielded query misses the Official release's credit, the loose one finds it

@@ -1,7 +1,7 @@
 import { MusicBrainzTextSearchResponse } from '@spotify-to-plex/shared-types/musicbrainz/MusicBrainzTextSearchResponse';
 import { MusicBrainzReleaseSearchResponse } from '@spotify-to-plex/shared-types/musicbrainz/MusicBrainzReleaseSearchResponse';
 import { MusicBrainzLookup } from '@spotify-to-plex/shared-types/musicbrainz/MusicBrainzLookup';
-import { albumBaseTitle } from '../music/albumBaseTitle';
+import { albumBaseTitle, onlyOneIsRemix } from '../music/albumBaseTitle';
 import { areOtherEditions, needsThisRelease, sameBaseTitle, sameFullTitle } from '../music/isOtherRecording';
 import { musicBrainzGet } from './utils/musicBrainzGet';
 import { creditedNames, validateMusicBrainzMatch } from './validateMusicBrainzMatch';
@@ -20,8 +20,13 @@ type Candidate = {
     groupTitle?: string;
     title: string;
     credits: MusicBrainzTextSearchResponse['release-groups'][number]['artist-credit'];
+    // "Album", "Single" or "EP", and none for a group MusicBrainz has no type for
+    primaryType?: string | null;
     secondaryTypes?: string[];
 };
+
+/** Whether the store calls the album a single or an EP; undefined when it does not say. */
+export type AskSingle = () => Promise<boolean | undefined>;
 
 // Lucene syntax characters, which would otherwise change what the query means
 function escapeLucene(value: string) {
@@ -39,6 +44,7 @@ async function searchReleaseGroups(query: string): Promise<Candidate[]> {
         releaseGroupId: group.id,
         title: group.title,
         credits: group['artist-credit'],
+        primaryType: group['primary-type'],
         secondaryTypes: group['secondary-types']
     }));
 }
@@ -53,6 +59,7 @@ async function searchReleases(query: string): Promise<Candidate[]> {
         groupTitle: release['release-group']?.title,
         title: release.title,
         credits: release['artist-credit'],
+        primaryType: release['release-group']?.['primary-type'],
         secondaryTypes: release['release-group']?.['secondary-types']
     }));
 }
@@ -66,15 +73,34 @@ function isAlbum(candidate: Candidate, artistName: string, albumName: string) {
     if ([title, candidate.groupTitle ?? title].every(name => areOtherEditions(name, albumName)))
         return false;
 
+    // A long title is near enough to its remix's, and a remix is never the original
+    if (onlyOneIsRemix(title, albumName))
+        return false;
+
     return validateMusicBrainzMatch(artistName, albumName, creditedNames(candidate.credits), title, candidate.secondaryTypes ?? []);
 }
 
-/** The best candidate that is the album and its rank: an exact title before a near one, then an Official release; 0 is an exact group or Official release. Within a rank, the album's full title goes first. */
-function bestMatch(candidates: Candidate[], artistName: string, albumName: string): { found: MusicBrainzLookup; rank: number } | undefined {
+/** Of candidates no title tells apart, the first of the store's kind: "Meteora" is an album and, before it in MusicBrainz's list, a single. */
+async function ofStoreKind(tied: Candidate[], askSingle: AskSingle) {
+    const singles = tied.filter(candidate => candidate.primaryType !== 'Album');
+    if (singles.length === 0 || singles.length === tied.length)
+        return tied[0];
+
+    const single = await askSingle();
+
+    return single === undefined ? tied[0] : tied.find(candidate => singles.includes(candidate) === single);
+}
+
+/** The best candidate that is the album and its rank: an exact title before a near one, then an Official release; 0 is an exact group or Official release. Within a rank, the album's full title goes first, then its artist's exact name, then the store's kind of release. */
+async function bestMatch(candidates: Candidate[], artistName: string, albumName: string, askSingle: AskSingle): Promise<{ found: MusicBrainzLookup; rank: number } | undefined> {
     const rankOf = (candidate: Candidate) => (sameBaseTitle(candidate.title, albumName) ? 0 : 2) + (candidate.releaseId && candidate.status !== 'Official' ? 1 : 0);
     // "Meteora (20th Anniversary Edition)" is an album beside "Meteora"
     const isOtherTitle = (candidate: Candidate) => Number(!sameFullTitle(candidate.title, albumName));
-    const [best] = candidates.filter(candidate => isAlbum(candidate, artistName, albumName)).sort((a, b) => rankOf(a) - rankOf(b) || isOtherTitle(a) - isOtherTitle(b));
+    // "Anastácia" is another singer than "Anastacia", with an album under her own name too
+    const isOtherArtist = ({ credits }: Candidate) => Number(!creditedNames(credits).some(name => name.toLowerCase() === artistName.toLowerCase()));
+    const order = (a: Candidate, b: Candidate) => rankOf(a) - rankOf(b) || isOtherTitle(a) - isOtherTitle(b) || isOtherArtist(a) - isOtherArtist(b);
+    const matches = candidates.filter(candidate => isAlbum(candidate, artistName, albumName)).sort(order);
+    const best = await ofStoreKind(matches.filter(match => matches[0] && order(match, matches[0]) === 0), askSingle);
     const artistId = best?.credits?.[0]?.artist?.id;
     if (!best || !artistId)
         return undefined;
@@ -89,9 +115,9 @@ function bestMatch(candidates: Candidate[], artistName: string, albumName: strin
 
 /**
  * Get MusicBrainz IDs using text search (fallback method)
- * Uses artist and album names to search MusicBrainz
+ * Uses artist and album names to search MusicBrainz, and asks the store only when an album and a single share the title
  */
-export async function getMusicBrainzIdsByTextSearch(artistName: string, albumName: string): Promise<MusicBrainzLookup> {
+export async function getMusicBrainzIdsByTextSearch(artistName: string, albumName: string, askSingle: AskSingle): Promise<MusicBrainzLookup> {
     // Fielded first so the words land in the right fields; the loose query is a second chance.
     // Labels stay out: no release group is titled "Bugatti (Explicit Version)"
     const albumTitle = albumBaseTitle(albumName);
@@ -117,7 +143,7 @@ export async function getMusicBrainzIdsByTextSearch(artistName: string, albumNam
             return { status: 'unavailable' };
         }
 
-        const match = bestMatch(candidates, artistName, albumName);
+        const match = await bestMatch(candidates, artistName, albumName, askSingle);
         // Anything but an exact group or Official release waits on the later searches: one may hold it, such as a remix filed as a release
         if (match?.rank === 0)
             return match.found;

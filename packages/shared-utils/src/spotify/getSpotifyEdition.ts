@@ -16,8 +16,8 @@ let quietUntil = 0;
 /** Spotify's edition of an album: its barcode, without leading zeros, and what to check a release found by it against. */
 export type SpotifyEdition = { barcode: string; title: string; artists: string[]; trackCount: number };
 
-/** Asks Spotify for its edition of the album; none without a barcode. `answered` is false when Spotify did not say: it may have one. */
-export async function getSpotifyEdition(albumId: string): Promise<{ edition?: SpotifyEdition; answered: boolean }> {
+/** Asks Spotify for its edition of the album, none without a barcode, and whether it is a single, as Spotify calls an EP too. `answered` is false when Spotify did not say: it may have one. */
+export async function getSpotifyEdition(albumId: string): Promise<{ edition?: SpotifyEdition; single?: boolean; answered: boolean }> {
     const clientId = process.env.SPOTIFY_API_CLIENT_ID?.trim();
     const clientSecret = process.env.SPOTIFY_API_CLIENT_SECRET?.trim();
     // With no key to ask with, the next run could not ask either
@@ -31,12 +31,13 @@ export async function getSpotifyEdition(albumId: string): Promise<{ edition?: Sp
         client ??= SpotifyApi.withClientCredentials(clientId, clientSecret);
         const { albums } = client;
         const album = await withRetry(() => inTime(albums.get(albumId)), RETRY_DELAY_MS, 1, isBriefFailure);
+        const single = album.album_type === 'single';
         const upc = album.external_ids?.upc?.trim() ?? '';
         const barcode = upc.replace(/^0+/, '');
         if (!/^\d{7,14}$/.test(upc) || !barcode)
-            return { answered: true };
+            return { single, answered: true };
 
-        return { edition: { barcode, title: album.name, artists: album.artists.map(artist => artist.name), trackCount: album.total_tracks }, answered: true };
+        return { edition: { barcode, title: album.name, artists: album.artists.map(artist => artist.name), trackCount: album.total_tracks }, single, answered: true };
     } catch (error: unknown) {
         if (isNotFound(error))
             return { answered: true };

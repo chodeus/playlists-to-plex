@@ -10,6 +10,11 @@ const LABEL_FILLER = new RegExp(String.raw`\b(?:${LABEL_WORDS}|\d+(?:st|nd|rd|th
 const CREDIT = /^\s*(?:feat\.?|featuring|ft\.|with)\s/i;
 // A remix, a mix, a part, a volume or a season is another release group, whatever edition its label names
 const OTHER_RELEASE = /\b(?:(?:re)?mix|part|pt|vol(?:ume)?|season)\b/i;
+// So are its remixes, unless the label adds them to the album: "20th Anniversary Edition + Remixes"
+const REMIXES = /\b(?:re)?mixes\b/i;
+const ADDED = /[+&/]|\band\b/i;
+// A DJ mix holds the album itself, and an original or a radio mix is the song as it is known
+const OTHER_VERSION = /\b(?:remix(?:es|ed)?|mixes|(?<!\b(?:dj|original|radio|continuous|non-?stop)[ -])mix)\b/i;
 const LIVE = /\blive\b/i;
 // A bracket with no bracket inside, so "(Deluxe Edition [Remastered])" goes from the inside out
 const INNER_BRACKET = /(\s*)([([])([^()[\]]*)([)\]])/g;
@@ -38,7 +43,7 @@ function isLabel(segment: string) {
     if (CREDIT.test(segment))
         return true;
 
-    if (OTHER_RELEASE.test(segment))
+    if (OTHER_RELEASE.test(segment) || (REMIXES.test(segment) && !ADDED.test(segment)))
         return false;
 
     // "(Live)" is a label; "(Live at the Anniversary Party)" is a title
@@ -57,12 +62,12 @@ function nameIn(label: string) {
     return foldedWords(name.replace(LABEL_FILLER, ' ').replace(NAMELESS_WORDS, ' '));
 }
 
-/** An album title without its edition labels, and those labels. */
-function splitLabels(title: string) {
+/** An album title without its edition labels, or without the parts another rule drops, and those labels. */
+function splitLabels(title: string, drops = isLabel) {
     let base = title;
     const labels: string[] = [];
     const dropped = (segment: string) => {
-        const label = isLabel(segment);
+        const label = drops(segment);
         if (label)
             labels.push(segment);
 
@@ -95,6 +100,16 @@ export function albumEdition(title: string) {
 /** An album title without its edition labels, for matching against MusicBrainz release groups. */
 export function albumBaseTitle(title: string) {
     return splitLabels(title).base;
+}
+
+/** The title of the album a remix belongs to: Lidarr tags "Everafter (Extended Remixes)" as "Everafter" when MusicBrainz files it there. */
+export function originalTitle(title: string) {
+    return splitLabels(title, segment => isLabel(segment) || OTHER_VERSION.test(segment)).base;
+}
+
+/** Whether one of two album titles says it is a remix and the other does not, edition labels set aside. */
+export function onlyOneIsRemix(a: string, b: string) {
+    return OTHER_VERSION.test(albumBaseTitle(a)) !== OTHER_VERSION.test(albumBaseTitle(b));
 }
 
 /** The names an album title gives its edition: "tour" for "Greatest Hits (Limited Tour Edition)", none for "(Deluxe Edition)". */

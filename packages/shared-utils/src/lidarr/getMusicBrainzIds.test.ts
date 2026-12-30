@@ -285,7 +285,7 @@ describe('getMusicBrainzIds', () => {
 
             expect(await getMusicBrainzIds(RELEASE, 'Artist', 'Album')).toMatchObject({ status: 'found', releaseGroupId: 'rg-text' });
             expect(asked()).toEqual([expect.stringContaining(`/ws/2/release/${RELEASE}?`)]);
-            expect(textSearchMock).toHaveBeenCalledWith('Artist', 'Album');
+            expect(textSearchMock).toHaveBeenCalledWith('Artist', 'Album', expect.any(Function));
         });
 
         it('answers unavailable, with no name search and nothing cached, when MusicBrainz does not answer', async () => {

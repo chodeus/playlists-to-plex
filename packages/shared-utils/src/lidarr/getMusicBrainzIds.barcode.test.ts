@@ -105,6 +105,24 @@ describe('getMusicBrainzIds, for a Spotify album MusicBrainz has no link to', ()
         expect(links()).toEqual([expect.objectContaining({ musicbrainz_release_group_id: 'rg-single', musicbrainz_release_id: null })]);
     });
 
+    // Through the real search, for which MusicBrainz lists the single first
+    it.each([
+        ['the album', { edition: { barcode: '44006756325', title: 'Anastacia', artists: ['Anastacia'], trackCount: 12 }, single: false, answered: true }, 'rg-album'],
+        ['the album, which has no barcode', { single: false, answered: true }, 'rg-album'],
+        ['the single', { single: true, answered: true }, 'rg-single']
+    ])('of an album and a single with the same names takes the one Spotify has: %s', async (_case, edition, releaseGroupId) => {
+        const { getMusicBrainzIdsByTextSearch: search } = await vi.importActual<typeof import('./getMusicBrainzIdsByTextSearch')>('./getMusicBrainzIdsByTextSearch');
+        namesMock.mockImplementation(search);
+        editionMock.mockResolvedValue(edition);
+        underBarcode([]);
+        const byBarcode = getMock.getMockImplementation();
+        const groups = { 'release-groups': [['rg-single', 'Single'], ['rg-album', 'Album']].map(([id, type]) => ({ id, title: 'Anastacia', 'primary-type': type, 'artist-credit': [{ name: 'Anastacia', artist: { id: 'ar-1', name: 'Anastacia' } }] })) };
+        getMock.mockImplementation(async (url: string) => (url.includes('/release-group/?query=') ? { data: groups } : byBarcode?.(url)));
+
+        expect(await lookUp()).toMatchObject({ status: 'found', releaseGroupId });
+        expect(links()).toEqual([expect.objectContaining({ musicbrainz_release_group_id: releaseGroupId })]);
+    });
+
     it('answers by the names but caches neither a find nor a miss when Spotify does not answer: the next run asks for the barcode again', async () => {
         underBarcode([{ id: 'rel-digital' }]);
         editionMock.mockResolvedValue({ answered: false });

@@ -1,16 +1,16 @@
 import axios, { AxiosError, type AxiosResponse } from 'axios';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { getAppleMusicAlbumArtist } from './getAppleMusicAlbumArtist';
+import { getAppleMusicAlbum } from './getAppleMusicAlbum';
 
 const ALBUM = '1440935467';
 // An album as Apple's lookup lists it, cut to the fields that tell albums apart; the names are made up
-const album = (id: number, artist: string) => ({ wrapperType: 'collection', collectionType: 'Album', artistId: 271_256, collectionId: id, artistName: artist, collectionName: 'Road Songs', country: 'USA' });
+const album = (id: number, artist: string, name = 'Road Songs') => ({ wrapperType: 'collection', collectionType: 'Album', artistId: 271_256, collectionId: id, artistName: artist, collectionName: name, country: 'USA' });
 const answer = (...results: unknown[]) => ({ data: { resultCount: results.length, results } });
 const request = (storefront: string) => [`https://itunes.apple.com/lookup?id=${ALBUM}&country=${storefront}`, { timeout: 10_000 }];
 // The error axios itself throws for an answered request
 const answeredWith = (status: number) => new AxiosError(`Request failed with status code ${status}`, 'ERR_BAD_REQUEST', undefined, undefined, { status } as AxiosResponse);
 
-describe('getAppleMusicAlbumArtist', () => {
+describe('getAppleMusicAlbum', () => {
     const get = vi.spyOn(axios, 'get');
 
     beforeEach(() => {
@@ -26,8 +26,14 @@ describe('getAppleMusicAlbumArtist', () => {
     it('gives the artist of the album with the asked id, which Apple lists as a number, from the first storefront that has it', async () => {
         get.mockResolvedValueOnce(answer()).mockResolvedValueOnce(answer(album(1, 'Other Artist'), album(Number(ALBUM), ' Album Artist ')));
 
-        expect(await getAppleMusicAlbumArtist(ALBUM, ['us', 'de', 'fr'])).toEqual({ artist: 'Album Artist', answered: true });
+        expect(await getAppleMusicAlbum(ALBUM, ['us', 'de', 'fr'])).toEqual({ artist: 'Album Artist', single: false, answered: true });
         expect(get.mock.calls).toEqual([request('us'), request('de')]);
+    });
+
+    it.each([['Cola - Single', true], ['Cola - EP', true], ['Cola', false], ['Single - The Album', false]])('says whether Apple names it as a single or an EP: "%s" is %s', async (name, single) => {
+        get.mockResolvedValue(answer(album(Number(ALBUM), 'Album Artist', name)));
+
+        expect(await getAppleMusicAlbum(ALBUM, ['us'])).toMatchObject({ single });
     });
 
     it.each([
@@ -36,7 +42,7 @@ describe('getAppleMusicAlbumArtist', () => {
     ])('gives no artist, as Apple\'s answer, and says nothing when every storefront answers with %s', async (_case, answered) => {
         get.mockResolvedValue(answered);
 
-        expect(await getAppleMusicAlbumArtist(ALBUM, ['us', 'de'])).toEqual({ answered: true });
+        expect(await getAppleMusicAlbum(ALBUM, ['us', 'de'])).toEqual({ answered: true });
         expect(get.mock.calls).toEqual([request('us'), request('de')]);
         expect(console.log).not.toHaveBeenCalled();
     });
@@ -46,10 +52,10 @@ describe('getAppleMusicAlbumArtist', () => {
             .mockRejectedValueOnce(new AxiosError('timeout of 10000ms exceeded', 'ECONNABORTED'))
             .mockResolvedValueOnce(answer(album(Number(ALBUM), 'Album Artist')));
 
-        expect(await getAppleMusicAlbumArtist(ALBUM, ['zz', 'us', 'de'])).toEqual({ artist: 'Album Artist', answered: true });
+        expect(await getAppleMusicAlbum(ALBUM, ['zz', 'us', 'de'])).toEqual({ artist: 'Album Artist', single: false, answered: true });
         expect(vi.mocked(console.log).mock.calls).toEqual([
-            [`Apple did not say whose album ${ALBUM} is in its "zz" storefront: HTTP 400`],
-            [`Apple did not say whose album ${ALBUM} is in its "us" storefront: timeout of 10000ms exceeded`]
+            [`Apple did not say what album ${ALBUM} is in its "zz" storefront: HTTP 400`],
+            [`Apple did not say what album ${ALBUM} is in its "us" storefront: timeout of 10000ms exceeded`]
         ]);
     });
 
@@ -60,8 +66,8 @@ describe('getAppleMusicAlbumArtist', () => {
         get.mockResolvedValueOnce(answer()).mockImplementationOnce(failed)
             .mockResolvedValueOnce(answer());
 
-        expect(await getAppleMusicAlbumArtist(ALBUM, ['us', 'de', 'fr'])).toEqual({ answered: false });
+        expect(await getAppleMusicAlbum(ALBUM, ['us', 'de', 'fr'])).toEqual({ answered: false });
         expect(get.mock.calls).toEqual([request('us'), request('de'), request('fr')]);
-        expect(vi.mocked(console.log).mock.calls).toEqual([[`Apple did not say whose album ${ALBUM} is in its "de" storefront: ${reason}`]]);
+        expect(vi.mocked(console.log).mock.calls).toEqual([[`Apple did not say what album ${ALBUM} is in its "de" storefront: ${reason}`]]);
     });
 });
