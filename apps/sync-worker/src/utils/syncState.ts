@@ -35,11 +35,14 @@ export function openSyncState(file: string) {
             current[id] = { synced_at: Date.now(), missing, ...counts };
             writeJsonFileAtomic(join(getStorageDir(), file), current, 2);
         },
-        /** Forgets what the item's last completed sync made in Plex, for settle() to save: a failed one may have changed it since. */
+        /** Forgets, on disk too, what the item's last completed sync made in Plex: a new one is about to change it. */
         forgetMade(id: string) {
             const entry = current[id];
-            if (entry)
-                current[id] = { ...entry, made: undefined };
+            if (!entry?.made)
+                return;
+
+            current[id] = { ...entry, made: undefined };
+            writeJsonFileAtomic(join(getStorageDir(), file), current, 2);
         },
         /** Keeps each enrolled item's latest sync and returns their lists merged; undefined until one has synced. */
         // clean runs over the items not synced now too, so a change made since their sync reaches them

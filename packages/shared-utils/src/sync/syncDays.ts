@@ -5,7 +5,7 @@ import type { SavedItem } from '@spotify-to-plex/shared-types/spotify/SavedItem'
 // Still synced now and then: Plex gives a replaced file a new key, which drops its song from the playlist
 const COMPLETE_DAYS = 30;
 
-/** An item's last completed sync. made: what madeAs() gave for it, absent once a later sync of it stopped partway. */
+/** An item's last completed sync. made: what madeAs() gave for it, absent while a later sync of it runs, and after one that stopped partway. */
 export type CompletedSync = SyncCounts & { missing?: { slskd: unknown[] }; made?: string };
 
 /** What a sync of the playlist makes in Plex now: its kind and its name there. */

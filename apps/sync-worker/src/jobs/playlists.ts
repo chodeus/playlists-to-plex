@@ -137,6 +137,8 @@ async function runPlaylists(due: DueCheck, thisRun: ReturnType<typeof syncRun>) 
             const itemLog = putLog(id, title)
 
             try {
+                // First, so a sync that stops partway, also with the container, leaves the playlist on its own days
+                syncState.forgetMade(id)
 
                 //////////////////////////////////
                 // Load Spotify Data
@@ -146,7 +148,6 @@ async function runPlaylists(due: DueCheck, thisRun: ReturnType<typeof syncRun>) 
                 const external = await loadExternalPlaylist(uri)
                 const data = external ?? await loadSpotifyData(uri, user)
                 if (!data) {
-                    syncState.forgetMade(id)
                     logError(itemLog, `Spotify data could not be loaded`)
                     continue;
                 }
@@ -200,7 +201,6 @@ async function runPlaylists(due: DueCheck, thisRun: ReturnType<typeof syncRun>) 
 
             } catch (e) {
                 const message = e instanceof Error ? e.message : 'Unknown error';
-                syncState.forgetMade(id)
                 logError(itemLog, message)
             }
 

@@ -86,6 +86,23 @@ it('a sync that emptied the playlist and then failed is made good after its own 
     expect(await syncsTwoDaysOn()).toBe(false);
 });
 
+it('a sync that the container stopped halfway is made good after its own days', async () => {
+    loadSpotifyData.mockImplementation(async () => list([...SONGS, 't4']));
+    let halfway: unknown;
+    plex.fail = (method, path) => {
+        if (method === 'PUT' && path.includes('/items'))
+            halfway ??= read('playlists_sync_state.json');
+
+        return false;
+    };
+    await syncPlaylists(true);
+    plex.fail = undefined;
+    write('playlists_sync_state.json', halfway);
+
+    expect(await syncsTwoDaysOn()).toBe(true);
+    expect(await syncsTwoDaysOn()).toBe(false);
+});
+
 it('a playlist whose source gave no data is read again after its own days', async () => {
     loadSpotifyData.mockResolvedValueOnce(undefined);
     await syncPlaylists(true);

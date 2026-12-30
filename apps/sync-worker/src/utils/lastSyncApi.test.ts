@@ -73,7 +73,6 @@ test('a complete sync says what it made in Plex, until that is forgotten', async
     expect(await completeAs()).toEqual({ whole: made, short: undefined, cut: undefined });
 
     state.forgetMade('whole');
-    state.settle(['whole', 'short', 'cut'].map(id => ({ id })));
     expect(await completeAs()).toEqual({ whole: undefined, short: undefined, cut: undefined });
 });
 
