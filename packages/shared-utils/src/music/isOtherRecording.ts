@@ -1,7 +1,5 @@
-import { albumBaseTitle } from './albumBaseTitle';
-import { foldedWords } from './foldedWords';
-
-const withoutApostrophes = (title: string) => title.replace(/(?<=\p{L}\p{M}*)['`´ʼ‘’](?=\p{L})/gu, '');
+import { albumBaseTitle, editionNames } from './albumBaseTitle';
+import { foldedWords, withoutApostrophes } from './foldedWords';
 
 function sameWords(a: string, b: string, read: (title: string) => string) {
     const folded = (title: string) => foldedWords(read(title).replace(/&/g, ' and '));
@@ -28,4 +26,11 @@ export function isOtherRecording(releaseTitle: string, groupTitle: string) {
 /** Whether no other release of its group will do: another recording, and not a pseudo-release (a translated title). */
 export function needsThisRelease(release: { title: string; status?: string | null }, groupTitle: string) {
     return release.status !== 'Pseudo-Release' && isOtherRecording(release.title, groupTitle);
+}
+
+/** Whether both album titles name an edition, and none the same: "Diamond Edition" and "Ruby Edition" are two albums. */
+export function areOtherEditions(a: string, b: string) {
+    const [names, others] = [editionNames(a), editionNames(b)];
+
+    return names.length > 0 && others.length > 0 && !names.some(name => others.includes(name));
 }

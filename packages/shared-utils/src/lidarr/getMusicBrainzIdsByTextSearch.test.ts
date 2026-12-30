@@ -178,6 +178,19 @@ describe('getMusicBrainzIdsByTextSearch', () => {
         });
     });
 
+    // The group searches answer empty here, as they do when MusicBrainz credits the artist under another name
+    it.each([
+        ['Album (Japanese Edition)', 'Album', 'found'],
+        ['Album (Tour Edition)', 'Album (Japanese Edition)', 'found'],
+        ['Album (Japanese Edition)', 'Album (Japanese Edition)', 'not-found']
+    ])('for a tour edition, the release "%s" in the album "%s" is %s', async (title, groupTitle, status) => {
+        const credit = [{ name: 'Artist', artist: { id: 'ar-1', name: 'Artist', 'sort-name': 'Artist' } }];
+        const release = { id: 'rel-1', title, status: 'Official', 'artist-credit': credit, 'release-group': { id: 'rg-1', title: groupTitle, 'primary-type': 'Album' } };
+        getMock.mockImplementation(async (url: string) => ({ data: searchOf(url).startsWith('release-group ') ? { 'release-groups': [] } : { releases: [release] } }));
+
+        expect(await getMusicBrainzIdsByTextSearch('Artist', 'Album (Tour Edition)')).toMatchObject({ status });
+    });
+
     describe('a near group from the first searches', () => {
         const credit = [{ name: 'Artist', artist: { id: 'ar-1', name: 'Artist', 'sort-name': 'Artist' } }];
         const group = { id: 'rg-original', title: 'Wake Me Up When September Ends', 'primary-type': 'Single', 'artist-credit': credit };

@@ -1,8 +1,8 @@
 import { MusicBrainzTextSearchResponse } from '@spotify-to-plex/shared-types/musicbrainz/MusicBrainzTextSearchResponse';
 import { MusicBrainzReleaseSearchResponse } from '@spotify-to-plex/shared-types/musicbrainz/MusicBrainzReleaseSearchResponse';
 import { MusicBrainzLookup } from '@spotify-to-plex/shared-types/musicbrainz/MusicBrainzLookup';
-import { albumBaseTitle, albumEdition } from '../music/albumBaseTitle';
-import { needsThisRelease, sameBaseTitle, sameFullTitle } from '../music/isOtherRecording';
+import { albumBaseTitle } from '../music/albumBaseTitle';
+import { areOtherEditions, needsThisRelease, sameBaseTitle, sameFullTitle } from '../music/isOtherRecording';
 import { musicBrainzGet } from './utils/musicBrainzGet';
 import { creditedNames, validateMusicBrainzMatch } from './validateMusicBrainzMatch';
 
@@ -57,23 +57,19 @@ async function searchReleases(query: string): Promise<Candidate[]> {
     }));
 }
 
-/** Whether both titles name an edition, and not the same one: "Diamond Edition" and "Ruby Edition" are two albums. */
-function areOtherEditions(a: string, b: string) {
-    const [first, second] = [albumEdition(a).name, albumEdition(b).name];
-
-    return !!first && !!second && first !== second;
-}
-
 function isAlbum(candidate: Candidate, artistName: string, albumName: string) {
     if (!candidate.releaseGroupId || !candidate.credits?.[0]?.artist?.id)
         return false;
 
     const title = candidate.title || '';
+    // A "Japanese Edition" filed under the plain album still leads to that album
+    if ([title, candidate.groupTitle ?? title].every(name => areOtherEditions(name, albumName)))
+        return false;
 
-    return !areOtherEditions(title, albumName) && validateMusicBrainzMatch(artistName, albumName, creditedNames(candidate.credits), title, candidate.secondaryTypes ?? []);
+    return validateMusicBrainzMatch(artistName, albumName, creditedNames(candidate.credits), title, candidate.secondaryTypes ?? []);
 }
 
-/** The best candidate that is the album and its rank: an exact title before a near one, then an Official release; 0 is an exact group or Official release. Of one rank, its full title goes first. */
+/** The best candidate that is the album and its rank: an exact title before a near one, then an Official release; 0 is an exact group or Official release. Within a rank, the album's full title goes first. */
 function bestMatch(candidates: Candidate[], artistName: string, albumName: string): { found: MusicBrainzLookup; rank: number } | undefined {
     const rankOf = (candidate: Candidate) => (sameBaseTitle(candidate.title, albumName) ? 0 : 2) + (candidate.releaseId && candidate.status !== 'Official' ? 1 : 0);
     // "Meteora (20th Anniversary Edition)" is an album beside "Meteora"

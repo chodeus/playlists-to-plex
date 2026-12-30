@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { albumBaseTitle, albumEdition } from './albumBaseTitle';
+import { albumBaseTitle, albumEdition, editionNames } from './albumBaseTitle';
 
 describe('albumBaseTitle', () => {
     // Album names from Lidarr "no MusicBrainz mapping" misses on a live install
@@ -53,18 +53,6 @@ describe('albumBaseTitle', () => {
         expect(albumEdition('Graduation (Deluxe Edition)')).toEqual({ base: 'Graduation', live: false });
     });
 
-    it.each([
-        ['Queen of Clubs Trilogy: Diamond Edition', 'diamond'],
-        ['Queen of Clubs Trilogy: Diamond Edition (Radio Edits)', 'diamond'],
-        ['Midnights (The Full Moon Edition)', 'full moon'],
-        ['Greatest Hits (Limited Tour Edition)', 'tour'],
-        ['Meteora (20th Anniversary Edition)', undefined],
-        ['Goodbye (Super Deluxe Edition)', undefined],
-        ['Words (feat. Zara Larsson)', undefined]
-    ])('names the edition of "%s": %s', (title, name) => {
-        expect(albumEdition(title).name).toBe(name);
-    });
-
     it('keeps a live qualifier that names more than the edition, and "Live" in the title itself', () => {
         expect(albumEdition('Songs (Live at the Anniversary Party)')).toEqual({ base: 'Songs (Live at the Anniversary Party)', live: false });
         expect(albumEdition('Live Through This')).toEqual({ base: 'Live Through This', live: false });
@@ -95,5 +83,33 @@ describe('albumBaseTitle', () => {
     it('keeps a title that is nothing but a label', () => {
         expect(albumBaseTitle('(Deluxe Edition)')).toBe('(Deluxe Edition)');
         expect(albumBaseTitle('OST')).toBe('OST');
+    });
+});
+
+describe('editionNames', () => {
+    it.each([
+        ['Queen of Clubs Trilogy: Diamond Edition', ['diamond']],
+        ['Queen of Clubs Trilogy: Diamond Edition (Radio Edits)', ['diamond']],
+        ['Queen of Clubs Trilogy: Diamond Edition (Japanese Edition)', ['japanese', 'diamond']],
+        ['Midnights (The Full Moon Edition)', ['full moon']],
+        ['Greatest Hits (Limited Tour Edition)', ['tour']],
+        ['Man of Steel (Original Motion Picture Soundtrack / Japanese Edition)', ['japanese']],
+        ['Words (feat. New Edition) [Legacy Edition]', ['legacy']]
+    ])('"%s" names %j', (title, names) => {
+        expect(editionNames(title)).toEqual(names);
+    });
+
+    it.each([
+        'Goodbye (Super Deluxe Edition)',
+        'Meteora (20th Anniversary Edition)',
+        'White Pony (20 Year Anniversary Edition)',
+        'Born This Way (Tenth Anniversary Edition)',
+        'Engel (Expanded and Remastered Edition)',
+        'Phobia (Collector’s Edition)',
+        'Man of Steel (Music From The Motion Picture, Deluxe Edition)',
+        'Words (feat. New Edition)',
+        'Meteora'
+    ])('"%s" names none', title => {
+        expect(editionNames(title)).toEqual([]);
     });
 });
