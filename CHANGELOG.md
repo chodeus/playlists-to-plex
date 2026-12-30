@@ -1,5 +1,23 @@
 # Changelog
 
+## [2.2.0](https://github.com/chodeus/playlists-to-plex/compare/v2.1.0...v2.2.0) (2026-12-30)
+
+
+### Features
+
+* **sync:** a complete playlist can sync monthly ([#211](https://github.com/chodeus/playlists-to-plex/issues/211)) ([@jasonpatrickellykrause](https://github.com/jasonpatrickellykrause)) ([425ed5e](https://github.com/chodeus/playlists-to-plex/commit/425ed5ef4ef311775d942a3fba901645a38c0dcd))
+
+
+### Bug Fixes
+
+* **lidarr:** an album that Spotify calls "OST" matches the soundtrack of that name ([#214](https://github.com/chodeus/playlists-to-plex/issues/214)) ([@chodeus](https://github.com/chodeus)) ([d635955](https://github.com/chodeus/playlists-to-plex/commit/d635955fb80cb5f2f4f19063f443697cb1c1b52e))
+* **lidarr:** an edition with its own name is matched to its own album ([#216](https://github.com/chodeus/playlists-to-plex/issues/216)) ([@chodeus](https://github.com/chodeus)) ([1cddfe3](https://github.com/chodeus/playlists-to-plex/commit/1cddfe3f6e806dd46cf8caef6151a3b2d664e162))
+* **lidarr:** count MusicBrainz outage waits in a row, not once per run ([#206](https://github.com/chodeus/playlists-to-plex/issues/206)) ([@jasonpatrickellykrause](https://github.com/jasonpatrickellykrause)) ([d2d62ee](https://github.com/chodeus/playlists-to-plex/commit/d2d62eef77b0bb47dd5a19d482ae7bf7f542669b))
+* **lidarr:** one dropped Spotify request no longer skips the barcode check of the next albums ([#213](https://github.com/chodeus/playlists-to-plex/issues/213)) ([@chodeus](https://github.com/chodeus)) ([33b8ddc](https://github.com/chodeus/playlists-to-plex/commit/33b8ddcef8ded6d77fa7d27a69f43d75a4dfc7b9))
+* **lidarr:** the Lidarr sync keeps asking a busy MusicBrainz for up to a minute ([#207](https://github.com/chodeus/playlists-to-plex/issues/207)) ([@chodeus](https://github.com/chodeus)) ([ceb06ad](https://github.com/chodeus/playlists-to-plex/commit/ceb06addd087b94e01f960ee3a338c0a6009ca50))
+* **matching:** a title with an apostrophe or a hyphen matches the same name in brackets ([#212](https://github.com/chodeus/playlists-to-plex/issues/212)) ([@chodeus](https://github.com/chodeus)) ([ad8c42b](https://github.com/chodeus/playlists-to-plex/commit/ad8c42be13504b24af7674b4650fa1c13e9e4aaf))
+* **sync:** show the monthly interval, and sync a changed or failed complete playlist sooner ([#215](https://github.com/chodeus/playlists-to-plex/issues/215)) ([@chodeus](https://github.com/chodeus)) ([a95cf69](https://github.com/chodeus/playlists-to-plex/commit/a95cf69faeb36d4f98ddd472a4305cf2df9bf213))
+
 ## [2.1.0](https://github.com/chodeus/playlists-to-plex/compare/v2.0.0...v2.1.0) (2026-12-28)
 
 
