@@ -53,18 +53,42 @@ describe('getSpotifyEdition', () => {
         expect(network).not.toHaveBeenCalled();
     });
 
-    it.each([['an error', () => json({}, 500)], ['no answer', () => Promise.reject(new TypeError('fetch failed'))]])('does not take %s for an album without a barcode, and asks again after two minutes', async (_case, answer) => {
-        vi.useFakeTimers({ toFake: ['Date'] });
+    const brief: [string, () => Response | Promise<Response>][] = [['an error', () => json({}, 500)], ['a dropped connection', () => Promise.reject(new TypeError('fetch failed'))]];
+
+    it.each(brief)('asks once more after %s, so the next albums are asked for too', async (_case, answer) => {
+        vi.useFakeTimers();
+        spotifyAnswers(() => (albumRequests() === 1 ? answer() : json(album('5099751347125'))));
+        const getSpotifyEdition = await load();
+
+        const asked = getSpotifyEdition(ALBUM);
+        await vi.advanceTimersByTimeAsync(2000);
+
+        expect(await asked).toMatchObject({ edition: { barcode: '5099751347125' }, answered: true });
+        expect(await getSpotifyEdition('another')).toMatchObject({ answered: true });
+        expect(albumRequests()).toBe(3);
+    });
+
+    it.each(brief)('does not take %s for an album without a barcode, and asks again after two minutes', async (_case, answer) => {
+        vi.useFakeTimers();
         spotifyAnswers(answer);
         const getSpotifyEdition = await load();
 
+        const asked = getSpotifyEdition(ALBUM);
+        await vi.advanceTimersByTimeAsync(2000);
+        expect(await asked).toEqual({ answered: false });
         expect(await getSpotifyEdition(ALBUM)).toEqual({ answered: false });
-        expect(await getSpotifyEdition(ALBUM)).toEqual({ answered: false });
-        expect(albumRequests()).toBe(1);
+        expect(albumRequests()).toBe(2);
 
         spotifyAnswers(() => json(album('5099751347125')));
         vi.setSystemTime(Date.now() + 121 * 1000);
         expect(await getSpotifyEdition(ALBUM)).toMatchObject({ edition: { barcode: '5099751347125' }, answered: true });
+    });
+
+    it('does not ask again for a token that Spotify refused', async () => {
+        network.mockImplementation(() => Promise.resolve(json({ error: 'invalid_client' }, 400)));
+
+        expect(await (await load())(ALBUM)).toEqual({ answered: false });
+        expect(network).toHaveBeenCalledTimes(1);
     });
 
     it('waits 20 seconds at most for a Spotify that never answers its token request', async () => {
