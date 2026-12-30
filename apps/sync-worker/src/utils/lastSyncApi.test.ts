@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
@@ -61,4 +61,24 @@ test('while an item syncs again, and when that fails, its last good sync stands'
 
     logError(log, 'Plex did not answer');
     expect(await lastSyncs()).toEqual({ a: { ...good, error: 'Plex did not answer', failed_at: NOW.getTime() + HOUR } });
+});
+
+test('a complete sync says what it made in Plex, until that is forgotten', async () => {
+    const state = openSyncState(PLAYLISTS_STATE_FILE);
+    const made = 'playlist: A';
+    state.record('whole', emptyMissingLists(), { songs: 2, found: 2, made });
+    state.record('short', emptyMissingLists(), { songs: 2, found: 1, made });
+    state.record('cut', emptyMissingLists(), { first_tracks: 2, songs: 2, found: 2, made });
+    const completeAs = async () => Object.fromEntries(Object.entries(await lastSyncs()).map(([id, last]) => [id, (last as { complete_as?: string }).complete_as]));
+    expect(await completeAs()).toEqual({ whole: made, short: undefined, cut: undefined });
+
+    state.forgetMade('whole');
+    state.settle(['whole', 'short', 'cut'].map(id => ({ id })));
+    expect(await completeAs()).toEqual({ whole: undefined, short: undefined, cut: undefined });
+});
+
+test('an entry without its lists is still a sync on record', async () => {
+    writeFileSync(join(dir, PLAYLISTS_STATE_FILE), JSON.stringify({ a: { synced_at: 5, songs: 1, found: 1 } }));
+
+    expect(await lastSyncs()).toEqual({ a: { synced_at: 5, songs: 1, found: 1 } });
 });

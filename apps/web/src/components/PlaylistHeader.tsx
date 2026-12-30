@@ -37,7 +37,7 @@ type Props = {
 export default function PlaylistHeader(props: Props) {
     const { item, source, lastSync, known, inPlex, ready, saving, canSearch, onSave, onRename, onSettings, onSearchAgain } = props;
     const origin = cardSource(item);
-    const rhythm = syncRhythm(item);
+    const rhythm = syncRhythm(item, lastSync);
     // Only the sync makes a collection, so for one of those the button names what it writes
     const written = plexTargetOf(item) === 'playlist' ? 'in Plex' : 'playlist';
 

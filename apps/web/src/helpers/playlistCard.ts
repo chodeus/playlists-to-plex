@@ -1,9 +1,10 @@
 import type { SyncCounts } from '@spotify-to-plex/shared-types/common/sync';
 import type { SavedItem } from '@spotify-to-plex/shared-types/spotify/SavedItem';
 import { sourceOf, type Source } from '@spotify-to-plex/shared-utils/sources/sourceLinks';
+import { syncDays } from '@spotify-to-plex/shared-utils/sync/syncDays';
 
-/** What is known of an item's last sync: when it last worked, and why the try after that failed. */
-export type LastSync = SyncCounts & { synced_at?: number; error?: string; failed_at?: number };
+/** What is known of an item's last sync: when it last worked, what it made in Plex if it was complete, and why the try after that failed. */
+export type LastSync = SyncCounts & { synced_at?: number; complete_as?: string; error?: string; failed_at?: number };
 
 export type CardStatus = { kind: 'ok' | 'warning' | 'error' | 'off' | 'running'; text: string; detail?: string; songs?: string };
 
@@ -40,12 +41,12 @@ export function groupByLabel(items: SavedItem[]) {
 }
 
 /** How often the item is synced: "every 2 days"; undefined when it is not. */
-export function syncRhythm({ type, sync, sync_interval: interval = '0' }: SavedItem) {
-    if (!sync || type === 'plex-media')
+export function syncRhythm(item: SavedItem, last?: LastSync) {
+    if (!item.sync || item.type === 'plex-media')
         return;
 
     // The nightly run syncs an item without a readable interval every time
-    const days = Number(interval);
+    const days = syncDays(item, last?.complete_as);
 
     return days > 1 ? `every ${days} days` : 'every day';
 }
@@ -56,9 +57,9 @@ export function groupNames(items: SavedItem[]) {
 }
 
 /** Where the item comes from and how often it is synced: "Spotify · every 2 days". */
-export function cardOrigin(item: SavedItem) {
+export function cardOrigin(item: SavedItem, last?: LastSync) {
     const name = `${SOURCE_NAMES[cardSource(item)]}${item.type === 'spotify-album' ? ' album' : ''}`;
-    const rhythm = syncRhythm(item);
+    const rhythm = syncRhythm(item, last);
 
     return rhythm ? `${name} · ${rhythm}` : name;
 }

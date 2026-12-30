@@ -1,11 +1,12 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { SyncCounts } from "@spotify-to-plex/shared-types/common/sync";
+import { completeAs, type CompletedSync } from "@spotify-to-plex/shared-utils/sync/syncDays";
 import { getStorageDir } from "@spotify-to-plex/shared-utils/utils/getStorageDir";
 import { writeJsonFileAtomic } from "@spotify-to-plex/shared-utils/utils/writeJsonFileAtomic";
 import { mergeMissingLists, MissingLists } from "./missingLists";
 
-export type SyncState = SyncCounts & { synced_at: number; missing: MissingLists };
+export type SyncState = Omit<CompletedSync, 'missing'> & { synced_at: number; missing: MissingLists };
 
 export const PLAYLISTS_STATE_FILE = 'playlists_sync_state.json';
 export const ALBUMS_STATE_FILE = 'albums_sync_state.json';
@@ -21,12 +22,7 @@ export function openSyncState(file: string) {
 
     return {
         notDueUntil: (id: string, days: number) => notDueUntil(stored[id], days),
-        /** Whether the item's last sync read the whole list and found every song of it in Plex. */
-        isComplete(id: string) {
-            const { first_tracks: firstTracks, songs, found = 0, missing } = stored[id] ?? {};
-
-            return !firstTracks && !!songs && found >= songs && missing?.slskd.length === 0;
-        },
+        completeAs: (id: string) => completeAs(stored[id]),
         /** The songs that the item's last sync did not find in Plex. */
         missingSongs: (id: string) => stored[id]?.missing.slskd ?? [],
         /** What each stored sync listed as missing. */
@@ -35,9 +31,15 @@ export function openSyncState(file: string) {
         // From slskd: its entries are tracks for either job, while spotify holds album ids for the albums job
         missingTrackIds: () => new Set(Object.values(stored).flatMap(({ missing }) => missing.slskd.map(track => track.spotify_id))),
         /** Saves an item's sync at once, so a run that is cut off keeps it. */
-        record(id: string, missing: MissingLists, counts?: SyncCounts) {
+        record(id: string, missing: MissingLists, counts?: SyncCounts & Pick<CompletedSync, 'made'>) {
             current[id] = { synced_at: Date.now(), missing, ...counts };
             writeJsonFileAtomic(join(getStorageDir(), file), current, 2);
+        },
+        /** Forgets what the item's last completed sync made in Plex, for settle() to save: a failed one may have changed it since. */
+        forgetMade(id: string) {
+            const entry = current[id];
+            if (entry)
+                current[id] = { ...entry, made: undefined };
         },
         /** Keeps each enrolled item's latest sync and returns their lists merged; undefined until one has synced. */
         // clean runs over the items not synced now too, so a change made since their sync reaches them
