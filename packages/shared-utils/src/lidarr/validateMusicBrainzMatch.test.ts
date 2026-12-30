@@ -7,6 +7,12 @@ describe('validateMusicBrainzMatch', () => {
         expect(validateMusicBrainzMatch('Kanye West', 'Graduation (Deluxe Edition)', ['Kanye West'], 'Graduation')).toBe(true);
     });
 
+    it('matches a soundtrack however either side writes "OST", and refuses another part of it', () => {
+        expect(validateMusicBrainzMatch('Various Artists', 'Fame - OST', ['Various Artists'], 'Fame')).toBe(true);
+        expect(validateMusicBrainzMatch('Various Artists', 'Goblin - OST', ['Various Artists'], 'Goblin OST')).toBe(true);
+        expect(validateMusicBrainzMatch('Various Artists', 'Goblin OST Part 1', ['Various Artists'], 'Goblin OST Part 2')).toBe(false);
+    });
+
     // An act renamed since: MusicBrainz credits "Kanye West" on the release and names the artist "Ye"
     // Scored with "&" dropped, "Me & You" is 0.67 from "Me and You", under the 0.8 a match needs
     it('matches a title that writes "and" as "&"', () => {
