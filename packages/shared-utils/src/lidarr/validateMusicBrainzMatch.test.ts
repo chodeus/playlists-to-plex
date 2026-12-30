@@ -11,6 +11,13 @@ describe('validateMusicBrainzMatch', () => {
         expect(validateMusicBrainzMatch('Various Artists', 'Fame - OST', ['Various Artists'], 'Fame')).toBe(true);
         expect(validateMusicBrainzMatch('Various Artists', 'Goblin - OST', ['Various Artists'], 'Goblin OST')).toBe(true);
         expect(validateMusicBrainzMatch('Various Artists', 'Goblin OST Part 1', ['Various Artists'], 'Goblin OST Part 2')).toBe(false);
+        expect(validateMusicBrainzMatch('Various Artists', 'Goblin (Part 1 OST)', ['Various Artists'], 'Goblin (Part 2 OST)')).toBe(false);
+    });
+
+    it('refuses another part or volume named inside the label', () => {
+        expect(validateMusicBrainzMatch('Various Artists', 'Goblin (Original Television Soundtrack, Pt. 1)', ['Various Artists'], 'Goblin (Original Television Soundtrack, Pt. 2)')).toBe(false);
+        expect(validateMusicBrainzMatch('Various Artists', 'Shaft (Original Soundtrack, Vol. 1)', ['Various Artists'], 'Shaft (Original Soundtrack, Vol. 2)')).toBe(false);
+        expect(validateMusicBrainzMatch('Various Artists', 'Shaft (Original Soundtrack, Vol. 1)', ['Various Artists'], 'Shaft (Original Soundtrack, Volume 1)')).toBe(true);
     });
 
     // An act renamed since: MusicBrainz credits "Kanye West" on the release and names the artist "Ye"

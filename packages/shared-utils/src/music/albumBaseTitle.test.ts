@@ -68,6 +68,8 @@ describe('albumBaseTitle', () => {
         expect(albumBaseTitle('Goblin (OST Part 1)')).toBe('Goblin (OST Part 1)');
         expect(albumBaseTitle('Goblin - OST 2')).toBe('Goblin - OST 2');
         expect(albumBaseTitle('Goblin OST Part 1')).toBe('Goblin OST Part 1');
+        expect(albumBaseTitle('Goblin (Part 1 OST)')).toBe('Goblin (Part 1 OST)');
+        expect(albumBaseTitle('Goblin - Pt. 1 OST')).toBe('Goblin - Pt. 1');
         expect(albumBaseTitle('Berlin (Ost)')).toBe('Berlin (Ost)');
         expect(albumBaseTitle('Berlin Ost')).toBe('Berlin Ost');
     });

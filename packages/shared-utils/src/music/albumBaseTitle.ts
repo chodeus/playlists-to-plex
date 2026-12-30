@@ -6,8 +6,8 @@ const LABEL_WORD = new RegExp(String.raw`\b(?:${LABEL_WORDS})\b`, 'i');
 // What else a label may hold: "Super Deluxe", "20th Anniversary", "Live / Deluxe Edition"; never other letters, in any script
 const LABEL_FILLER = new RegExp(String.raw`\b(?:${LABEL_WORDS}|\d+(?:st|nd|rd|th)?)\b|[\s\p{P}\p{S}]+`, 'giu');
 const CREDIT = /^\s*(?:feat\.?|featuring|ft\.|with)\s/i;
-// A remix or a mix is another release group, whatever else its bracket says
-const OTHER_RELEASE = /\b(?:re)?mix\b/i;
+// A remix, a mix, a part or a volume is another release group, whatever else its bracket says
+const OTHER_RELEASE = /\b(?:(?:re)?mix|part|pt|vol(?:ume)?)\b/i;
 const LIVE = /\blive\b/i;
 // A bracket with no bracket inside, so "(Deluxe Edition [Remastered])" goes from the inside out
 const INNER_BRACKET = /(\s*)([([])([^()[\]]*)([)\]])/g;
