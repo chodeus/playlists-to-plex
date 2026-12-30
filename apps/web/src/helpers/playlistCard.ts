@@ -1,11 +1,9 @@
 import type { SyncCounts } from '@spotify-to-plex/shared-types/common/sync';
 import type { SavedItem } from '@spotify-to-plex/shared-types/spotify/SavedItem';
 import { sourceOf, type Source } from '@spotify-to-plex/shared-utils/sources/sourceLinks';
-import { isSyncComplete } from '@spotify-to-plex/shared-utils/utils/syncComplete';
 
 /** What is known of an item's last sync: when it last worked, and why the try after that failed. */
-/** whole: that sync read the whole playlist and put every song it found in Plex, which a playlist set to stop needs before it does. */
-export type LastSync = SyncCounts & { synced_at?: number; error?: string; failed_at?: number; whole?: boolean };
+export type LastSync = SyncCounts & { synced_at?: number; error?: string; failed_at?: number };
 
 export type CardStatus = { kind: 'ok' | 'warning' | 'error' | 'off' | 'running'; text: string; detail?: string; songs?: string };
 
@@ -145,9 +143,6 @@ export function cardStatus(item: SavedItem, last: LastSync | undefined, now: Dat
     const songs = songsFound(last ?? {});
     if (last?.first_tracks)
         return { kind: 'warning', text: `First ${last.first_tracks} tracks synced`, detail: `${synced}. Apple Music's free public page does not list the rest.`, songs };
-
-    if (item.stop_when_complete && last?.whole && isSyncComplete(last))
-        return { kind: 'ok', text: 'Complete', detail: `${synced}. Set to stop its automatic sync once Plex has every song. Sync now reads the playlist again.`, songs };
 
     return { kind: 'ok', text: synced, songs };
 }

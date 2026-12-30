@@ -18,15 +18,14 @@ import { leftByRemoved } from "@spotify-to-plex/plex-config/functions/leftByRemo
 type Records = readonly { id: string, plex: string }[];
 type Target = { id: string, title: string, thumb: string, records: Records, left: Records, takesOver: boolean };
 
-/** Brings the playlist's Plex collections in line with its matched tracks and title: one per music library it has tracks in. Gives how many of the tracks no collection holds after it. */
+/** Brings the playlist's Plex collections in line with its matched tracks and title: one per music library it has tracks in. */
 export async function putPlexCollection(settings: PlexConnection, id: string, trackKeys: string[], title: string, thumb: string) {
     const keys = [...new Set(trackKeys)];
     // Nothing matched says nothing about what the collections should hold: leave them as they are
     if (keys.length === 0)
-        return 0;
+        return;
 
-    const { sections, gone } = await sectionsOf(settings, keys);
-    let unplaced = gone;
+    const sections = await sectionsOf(settings, keys);
     const { data: records = [] } = await getCollections();
     const recorded = records.filter(item => item.id === id).map(item => item.plex);
     const recordedItems = await getLibraryItems(settings, recorded);
@@ -37,7 +36,7 @@ export async function putPlexCollection(settings: PlexConnection, id: string, tr
     const target = { id, title, thumb, records, ...await leftByRemoved(id, records) };
     // A clash or failure in one library is no reason to leave the others behind
     const failures: unknown[] = [];
-    const attempt = (step: Promise<number>) => step.then(notAdded => { unplaced += notAdded }, (error: unknown) => { failures.push(error) });
+    const attempt = (step: Promise<void>) => step.catch((error: unknown) => { failures.push(error) });
 
     for (const [sectionId, sectionKeys] of sections)
         await attempt(putSectionCollection(settings, target, sectionId, owned.find(item => item.librarySectionID === sectionId), sectionKeys));
@@ -51,8 +50,6 @@ export async function putPlexCollection(settings: PlexConnection, id: string, tr
 
     if (failures.length > 1)
         throw new Error(failures.map(error => error instanceof Error ? error.message : String(error)).join('; '));
-
-    return unplaced;
 }
 
 // Plex keeps a collection to one library, so the tracks go to the collection in their own library
@@ -80,7 +77,7 @@ async function sectionsOf(settings: PlexConnection, keys: string[]) {
     if (gone.length > 0)
         console.log(`* Plex does not have ${gone.length} matched track(s): ${gone.join(', ')}`);
 
-    return { sections, gone: gone.length };
+    return sections;
 }
 
 async function putSectionCollection(settings: PlexConnection, target: Target, sectionId: number, collection: LibraryItem | undefined, keys: [string, ...string[]]) {
@@ -99,17 +96,15 @@ async function putSectionCollection(settings: PlexConnection, target: Target, se
     if (own && own.title !== title)
         await renameCollection(settings, sectionId, collectionId, title);
 
-    const notAdded = await fillCollection(settings, collectionId, keys);
+    await fillCollection(settings, collectionId, keys);
     if (!thumb)
-        return notAdded;
+        return;
 
     try {
         await putPlaylistPoster(settings, collectionId, thumb);
     } catch (_e) {
         console.log(`* Could not update the collection poster`);
     }
-
-    return notAdded;
 }
 
 // Only this playlist's collection is ever made under it, so a create whose answer or record was lost is found again
@@ -156,24 +151,20 @@ async function fillCollection(settings: PlexConnection, collectionId: string, ke
     for (const key of [...held].filter(key => !wanted.has(key)))
         await removeItemFromCollection(settings, collectionId, key).catch((error: unknown) => { notRemoved.push({ key, error }) });
 
-    const notAdded = await logNotAdded(settings, collectionId, toAdd);
+    await logNotAdded(settings, collectionId, toAdd);
     const [refused] = notRemoved;
     if (refused) {
         console.log(`* Plex did not take ${notRemoved.length} track(s) out of the collection: ${notRemoved.map(item => item.key).join(', ')}`);
         throw refused.error;
     }
-
-    return notAdded;
 }
 
 async function logNotAdded(settings: PlexConnection, collectionId: string, toAdd: string[]) {
     if (toAdd.length === 0)
-        return 0;
+        return;
 
     const now = new Set(await getCollectionItemKeys(settings, collectionId));
     const notAdded = toAdd.filter(key => !now.has(key));
     if (notAdded.length > 0)
         console.log(`* Plex did not add ${notAdded.length} track(s) to the collection: ${notAdded.join(', ')}`);
-
-    return notAdded.length;
 }

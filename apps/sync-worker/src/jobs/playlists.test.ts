@@ -29,7 +29,7 @@ vi.mock('@/helpers/errors/generateError', async () => import('../../../web/src/h
 vi.mock('../utils/loadSpotifyData', () => ({ loadSpotifyData }));
 vi.mock('../utils/getCachedPlexTracks', () => ({ getCachedPlexTracks: async () => ({ result: cachedLinks, add: vi.fn(), markChecked: vi.fn(), recheck: [], standIns: new Map(standIns) }) }));
 vi.mock('../utils/matchByIsrc', () => ({ matchByIsrc: async (_config: unknown, results: unknown) => results }));
-vi.mock('../utils/putPlexTracks', () => ({ putPlexPlaylist: vi.fn(async () => 0) }));
+vi.mock('../utils/putPlexTracks', () => ({ putPlexPlaylist: vi.fn() }));
 vi.mock('../utils/findMissingTidalTracks', () => ({ findMissingTidalTracks: async () => [] }));
 // Plex has none of the tracks, and answered no query for "Unasked"
 vi.mock('@spotify-to-plex/plex-music-search/functions/search', () => ({
@@ -46,9 +46,9 @@ const { ensurePlexConnection } = await import('@spotify-to-plex/plex-helpers/uti
 
 let dir: string;
 const read = (file: string) => readFileSync(join(dir, file), 'utf8');
-const enrol = (...playlists: { id: string; interval: string; uri?: string; stop?: boolean }[]) => {
-    writeFileSync(join(dir, 'spotify_saved_items.json'), JSON.stringify(playlists.map(({ id, interval, uri, stop }) => (
-        { type: 'spotify-playlist', id, title: id, uri: uri ?? `spotify:playlist:${id}`, sync: true, sync_interval: interval, stop_when_complete: stop }
+const enrol = (...playlists: { id: string; interval: string; uri?: string; monthly?: boolean }[]) => {
+    writeFileSync(join(dir, 'spotify_saved_items.json'), JSON.stringify(playlists.map(({ id, interval, uri, monthly }) => (
+        { type: 'spotify-playlist', id, title: id, uri: uri ?? `spotify:playlist:${id}`, sync: true, sync_interval: interval, monthly_when_complete: monthly }
     ))));
 };
 const saveState = (state: object) => { writeFileSync(join(dir, 'playlists_sync_state.json'), JSON.stringify(state)) };
@@ -266,57 +266,26 @@ describe('syncPlaylists intervals', () => {
 
         expect(spotifyList()).toEqual(['fresh']);
     });
-});
 
-describe('syncPlaylists of a playlist set to stop once Plex has every song', () => {
-    const inPlex = () => { cachedLinks.push({ id: sp('fresh'), title: 'Fresh', artist: 'Artist', album: 'New', result: [{ id: '/library/metadata/1' }] }) }; // p2's one song, in Plex
-    const synced = () => loadSpotifyData.mock.calls.map(([uri]) => uri);
-    const complete = async (rest = {}) => ({ ...await stored([], Date.now() - 30 * DAY), songs: 1, found: 1, written: { target: 'playlist', title: 'p2', server: 'machine' }, ...rest });
-    it('stops with the sync that finds them all, and keeps its state', async () => {
-        inPlex();
-        enrol({ id: 'p2', interval: '0', stop: true });
+    it('syncs a complete playlist again after 30 days, not before', async () => {
+        const madeIn = async (days: number) => ({ ...await stored([], Date.now() - days * DAY), songs: 1, found: 1 });
+        enrol({ id: 'p1', interval: '1', monthly: true }, { id: 'p2', interval: '1', monthly: true });
+        saveState({ p1: await madeIn(29), p2: await madeIn(30) });
+
         await syncPlaylists(false);
-        expect(readState().p2).toMatchObject({ songs: 1, found: 1 });
-        const { synced_at: syncedAt } = readState().p2;
-        await syncPlaylists(false);
-        expect(synced()).toEqual(['spotify:playlist:p2']);
-        expect(readState().p2.synced_at).toBe(syncedAt);
+
+        expect(loadSpotifyData.mock.calls.map(([uri]) => uri)).toEqual(['spotify:playlist:p2']);
     });
 
-    it('goes on while a song is missing, and for one that is not set to stop', async () => {
-        inPlex();
-        enrol({ id: 'p1', interval: '0', stop: true }, { id: 'p2', interval: '0' });
-        saveState({ p1: await complete({ songs: 2, found: 1 }), p2: await complete() });
-        await syncPlaylists(false);
-        expect(synced()).toEqual(['spotify:playlist:p1', 'spotify:playlist:p2']);
-    });
+    it('keeps its own interval while a song is missing, and without the setting', async () => {
+        const madeIn = async (rest: object, names: string[] = []) => ({ ...await stored(names, Date.now() - 2 * DAY), songs: 1, found: 1, ...rest });
+        enrol({ id: 'p1', interval: '1', monthly: true }, { id: 'p2', interval: '1' }, { id: 'p3', interval: '1', monthly: true }, { id: 'p4', interval: '1', monthly: true });
+        // p1 found too few, p3 still lists a song, p4 read only its first tracks
+        saveState({ p1: await madeIn({ songs: 2 }), p2: await madeIn({}), p3: await madeIn({}, ['old']), p4: await madeIn({ first_tracks: 1 }) });
 
-    it('syncs on its own again after a forced sync of it failed', async () => {
-        enrol({ id: 'p2', interval: '0', stop: true });
-        saveState({ p2: await complete() });
-        loadSpotifyData.mockResolvedValueOnce(null);
-        await syncPlaylists(true);
         await syncPlaylists(false);
-        expect(synced()).toHaveLength(2);
-    });
 
-    it('goes on after a sync in which Plex refused a song', async () => {
-        inPlex();
-        enrol({ id: 'p2', interval: '0', stop: true });
-        vi.mocked(putPlexPlaylist).mockResolvedValueOnce(1);
-        await syncPlaylists(false).then(() => syncPlaylists(false));
-        expect(synced()).toHaveLength(2);
-    });
-
-    it('is read again by a forced sync, and syncs on its own again when a song is missing then', async () => {
-        enrol({ id: 'p2', interval: '0', stop: true });
-        saveState({ p2: await complete() });
-        await syncPlaylists(false);
-        expect(synced()).toEqual([]);
-        await syncPlaylists(true);
-        expect(readState().p2).toMatchObject({ songs: 1, found: 0 });
-        await syncPlaylists(false);
-        expect(synced()).toHaveLength(2);
+        expect(loadSpotifyData.mock.calls.map(([uri]) => uri)).toEqual(['spotify:playlist:p1', 'spotify:playlist:p2', 'spotify:playlist:p3', 'spotify:playlist:p4']);
     });
 });
 
@@ -352,7 +321,7 @@ describe('syncPlaylists with an Apple Music playlist', () => {
 
         appleMusic.mockRejectedValue(new Error('no answer'));
         const synced = readState()[APPLE].synced_at;
-        expect(await lastSyncs()).toEqual({ [APPLE]: { synced_at: synced, first_tracks: 1, songs: 1, found: 0, whole: true } });
+        expect(await lastSyncs()).toEqual({ [APPLE]: { synced_at: synced, first_tracks: 1, songs: 1, found: 0 } });
         await syncPlaylists(false);
         expect(await lastSyncs()).toEqual({ [APPLE]: { synced_at: synced, first_tracks: 1, songs: 1, found: 0, error: expect.stringContaining('Apple Music could not be read'), failed_at: expect.any(Number) } });
 

@@ -5,7 +5,7 @@ import { plexTargetOf } from '@spotify-to-plex/shared-types/spotify/PlexTargets'
 export const DEFAULT_SYNC_DAYS = '2';
 
 /** The settings of one or more items; undefined where the items differ. */
-export type ItemSettings = { label?: string; sync?: boolean; sync_interval?: string; stop_when_complete?: boolean; plex_target?: ReturnType<typeof plexTargetOf> };
+export type ItemSettings = { label?: string; sync?: boolean; sync_interval?: string; monthly_when_complete?: boolean; plex_target?: ReturnType<typeof plexTargetOf> };
 
 function shared<T>(items: SavedItem[], pick: (item: SavedItem) => T): T | undefined {
     const values = new Set(items.map(item => pick(item)));
@@ -19,7 +19,7 @@ export function sharedSettings(items: SavedItem[]): ItemSettings {
         sync: shared(items, item => !!item.sync),
         // Without an interval of its own, a synced item is synced in every nightly run
         sync_interval: shared(items, item => item.sync_interval ?? (item.sync ? '1' : DEFAULT_SYNC_DAYS)),
-        stop_when_complete: shared(items, item => !!item.stop_when_complete),
+        monthly_when_complete: shared(items, item => !!item.monthly_when_complete),
         plex_target: shared(items, item => plexTargetOf(item))
     };
 }

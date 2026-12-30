@@ -127,23 +127,23 @@ describe('PUT /api/saved-items plex_target', () => {
     });
 });
 
-describe('PUT /api/saved-items stop_when_complete', () => {
+describe('PUT /api/saved-items monthly_when_complete', () => {
     it('saves it on a playlist, on and off again', async () => {
-        const { status } = await put({ ids: ['p1'], stop_when_complete: true });
+        const { status } = await put({ ids: ['p1'], monthly_when_complete: true });
         expect(status).toBe(200);
-        expect(read('spotify_saved_items.json')[0].stop_when_complete).toBe(true);
+        expect(read('spotify_saved_items.json')[0].monthly_when_complete).toBe(true);
 
-        await put({ ids: ['p1'], stop_when_complete: false });
-        expect(read('spotify_saved_items.json')[0].stop_when_complete).toBe(false);
+        await put({ ids: ['p1'], monthly_when_complete: false });
+        expect(read('spotify_saved_items.json')[0].monthly_when_complete).toBe(false);
     });
 
     it('refuses it for an album and saves nothing', async () => {
         write('spotify_saved_items.json', [{ type: 'spotify-album', id: 'a1', title: 'Album', uri: 'spotify:album:a1', image: '' }]);
 
-        const { status, json } = await put({ ids: ['a1'], stop_when_complete: true });
+        const { status, json } = await put({ ids: ['a1'], monthly_when_complete: true });
 
-        expect({ status, json }).toEqual({ status: 400, json: { error: 'stop_when_complete applies to playlists only' } });
-        expect(read('spotify_saved_items.json')[0].stop_when_complete).toBeUndefined();
+        expect({ status, json }).toEqual({ status: 400, json: { error: 'monthly_when_complete applies to playlists only' } });
+        expect(read('spotify_saved_items.json')[0].monthly_when_complete).toBeUndefined();
     });
 });
 

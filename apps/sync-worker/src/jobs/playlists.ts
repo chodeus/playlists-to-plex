@@ -13,7 +13,6 @@ import { loadExternalPlaylist } from "@spotify-to-plex/shared-utils/sources/load
 import { putPlexPlaylist } from "../utils/putPlexTracks";
 import { putPlexCollection } from "../utils/putPlexCollection";
 import { plexItemsFor } from "../utils/plexItemsFor";
-import { wroteWholeList } from "../utils/wroteWholeList";
 import { plexTargetOf } from "@spotify-to-plex/shared-types/spotify/PlexTargets";
 import { plexSettingsForUser, withPlexConnection } from "@spotify-to-plex/plex-helpers/utils/plexSettingsFor";
 import { claimItemPlaylist } from "@spotify-to-plex/plex-helpers/playlist/claimItemPlaylist";
@@ -44,7 +43,7 @@ export async function syncArrivedPlaylists(maybeArrived: (song: SlskdTrackData) 
 }
 
 type ArrivedSongFinder = ReturnType<typeof arrivedSongFinder>;
-type DueCheck = (item: SavedItem, syncState: ReturnType<typeof openSyncState>, findArrived: ArrivedSongFinder, server: string) => Promise<boolean>;
+type DueCheck = (item: SavedItem, syncState: ReturnType<typeof openSyncState>, findArrived: ArrivedSongFinder) => Promise<boolean>;
 
 /** Whether Plex now has one of these songs, which the playlist's last sync missed. */
 async function hasArrival({ title }: SavedItem, songs: SlskdTrackData[], findArrived: ArrivedSongFinder) {
@@ -55,21 +54,17 @@ async function hasArrival({ title }: SavedItem, songs: SlskdTrackData[], findArr
     return !!song;
 }
 
-/** What the playlist's sync makes in Plex, and on which server. A change of it has to reach Plex, also for a playlist whose sync has stopped. */
-const writtenFor = (item: SavedItem, server: string) => ({ target: plexTargetOf(item), title: item.title ?? '', server });
+// Still synced now and then: Plex gives a replaced file a new key, which drops its song from the playlist
+const COMPLETE_DAYS = 30;
 
-/** Whether the playlist's interval has passed, or a song that it misses has arrived. Never for one set to stop once Plex has all of its songs, which it has. */
-const isDue: DueCheck = async (item, syncState, findArrived, server) => {
-    // Sync now, which forces, still reads it again
-    if (item.stop_when_complete && syncState.isComplete(item.id, writtenFor(item, server))) {
-        console.log(`${item.title} is complete: its automatic sync has stopped`)
-
-        return false;
-    }
-
+/** Whether the playlist's interval has passed, or a song that it misses has arrived. */
+const isDue: DueCheck = async (item, syncState, findArrived) => {
     let days = Number(item.sync_interval)
     if (isNaN(days))
         days = 0;
+
+    if (item.monthly_when_complete && syncState.isComplete(item.id))
+        days = Math.max(days, COMPLETE_DAYS);
 
     // From the stored state: the log also holds failed syncs
     const nextSync = syncState.notDueUntil(item.id, days)
@@ -121,7 +116,6 @@ async function runPlaylists(due: DueCheck, thisRun: ReturnType<typeof syncRun>) 
 
         const plexSearchConfig = await loadSearchConfig(settings.uri, settings.token);
         const syncState = openSyncState(PLAYLISTS_STATE_FILE)
-        const server = settings.id ?? ''
         const findArrived = arrivedSongFinder(plexSearchConfig)
         const lastMissing = syncState.missingTrackIds()
         const lastLists = syncState.lastLists()
@@ -135,7 +129,7 @@ async function runPlaylists(due: DueCheck, thisRun: ReturnType<typeof syncRun>) 
             // Read anew, and again after the search in Plex: the Plex playlist of one removed since may be another item's by now
             const asSaved = () => getSavedPlaylists().toSyncPlaylists.find(({ id }) => id === inRun[i]?.id);
             const listed = asSaved();
-            if (!listed || !await due(listed, syncState, findArrived, server))
+            if (!listed || !await due(listed, syncState, findArrived))
                 continue;
 
             const item = asSaved();
@@ -161,7 +155,6 @@ async function runPlaylists(due: DueCheck, thisRun: ReturnType<typeof syncRun>) 
                 const data = external ?? await loadSpotifyData(uri, user)
                 if (!data) {
                     logError(itemLog, `Spotify data could not be loaded`)
-                    syncState.failed(id)
                     continue;
                 }
 
@@ -178,12 +171,11 @@ async function runPlaylists(due: DueCheck, thisRun: ReturnType<typeof syncRun>) 
                 // Put plex playlist
                 ////////////
                 // As the Spotify user's Plex Home user when one is set: playlists are per Plex account
-                let refused = 0;
                 if (plexTarget !== 'collection') {
                     await withPlexConnection(() => plexSettingsForUser(user), async plexConnection => {
                         // Read again on a retry: the first run may have stored the playlist it created
                         const plexPlaylist = await claimItemPlaylist(plexConnection, id)
-                        refused = await putPlexPlaylist(plexConnection, id, plexPlaylist, items, plexTitle, data.image)
+                        await putPlexPlaylist(plexConnection, id, plexPlaylist, items, plexTitle, data.image)
                     })
                 }
 
@@ -202,12 +194,11 @@ async function runPlaylists(due: DueCheck, thisRun: ReturnType<typeof syncRun>) 
 
                 // As the server owner, whatever the Plex Home user: a collection belongs to the library, not to one user.
                 // Before the record, so a failed collection is not recorded as a sync, like a failed playlist
-                const unplaced = plexTarget === 'playlist' ? 0 : await putPlexCollection(await plexSettingsForUser(), id, items.map(({ key }) => key), plexTitle, data.image)
+                if (plexTarget !== 'playlist')
+                    await putPlexCollection(await plexSettingsForUser(), id, items.map(({ key }) => key), plexTitle, data.image)
 
                 const counts = { first_tracks: external?.first_tracks, songs: data.tracks.length, found: items.length }
-                // What it made in Plex is recorded only for a sync that can stop the playlist: one that left a song out has to be followed by another
-                const whole = wroteWholeList(result, standIns, { refused, unplaced, unlisted: !!external?.incomplete })
-                syncState.record(id, await missingListsFor(missingTracks), counts, whole ? writtenFor(item, server) : undefined)
+                syncState.record(id, await missingListsFor(missingTracks), counts)
 
                 /////////////////////////////
                 // Store logs
@@ -217,8 +208,6 @@ async function runPlaylists(due: DueCheck, thisRun: ReturnType<typeof syncRun>) 
             } catch (e) {
                 const message = e instanceof Error ? e.message : 'Unknown error';
                 logError(itemLog, message)
-                // One that had stopped as complete syncs on its own again: the error would stand, and Plex may hold half of this try
-                syncState.failed(id)
             }
 
         }
