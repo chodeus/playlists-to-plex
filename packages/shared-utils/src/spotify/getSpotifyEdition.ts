@@ -1,9 +1,11 @@
 import { SpotifyApi } from "@spotify/web-api-ts-sdk";
 import { describeHttpError } from "@spotify-to-plex/http-client/describeHttpError";
+import { withRetry } from "../lidarr/utils/withRetry";
 import { isRateLimitError } from "./getSpotifyData";
 import { isNotFound } from "./getSpotifyPlaylist";
 
 const REQUEST_TIMEOUT_MS = 20_000;
+const RETRY_DELAY_MS = 2000;
 // Spotify can refuse an app for hours past its limit: asking on for every album would only prolong that
 const QUIET_AFTER_LIMIT_MS = 60 * 60 * 1000;
 const QUIET_AFTER_FAILURE_MS = 2 * 60 * 1000;
@@ -27,7 +29,8 @@ export async function getSpotifyEdition(albumId: string): Promise<{ edition?: Sp
 
     try {
         client ??= SpotifyApi.withClientCredentials(clientId, clientSecret);
-        const album = await inTime(client.albums.get(albumId));
+        const { albums } = client;
+        const album = await withRetry(() => inTime(albums.get(albumId)), RETRY_DELAY_MS, 1, isBriefFailure);
         const upc = album.external_ids?.upc?.trim() ?? '';
         const barcode = upc.replace(/^0+/, '');
         if (!/^\d{7,14}$/.test(upc) || !barcode)
@@ -43,6 +46,11 @@ export async function getSpotifyEdition(albumId: string): Promise<{ edition?: Sp
 
         return { answered: false };
     }
+}
+
+/** A dropped connection, or a 5xx for the album: the SDK's plain errors, which isTransientError() does not know. Never a rate limit. */
+function isBriefFailure(error: unknown) {
+    return error instanceof TypeError || (error instanceof Error && /^Unrecognised response code: 5\d\d\b/.test(error.message));
 }
 
 /** The SDK gives its token request no time limit, and takes none for it. */
