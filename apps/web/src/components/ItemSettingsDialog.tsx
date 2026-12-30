@@ -54,7 +54,7 @@ function SyncFields({ settings, before, playlists, daysProblem, change }: SyncFi
                     sx={{ maxWidth: 240 }} />
             }
             {settings.sync !== false && !!playlists &&
-                <FormControlLabel control={<Checkbox checked={!!settings.monthly_when_complete} indeterminate={settings.monthly_when_complete===undefined} onChange={onMonthlyChange} />} label={<Labelled name="Sync monthly once Plex has every song" about="For a playlist that no longer changes. While a song is missing, it keeps the days set above." />} />
+                <FormControlLabel control={<Checkbox checked={!!settings.monthly_when_complete} indeterminate={settings.monthly_when_complete===undefined} onChange={onMonthlyChange} />} label={<Labelled name="Sync monthly once Plex has every song" about="For a playlist that no longer changes. It then waits 30 days, or the days set above if that is more. While a song is missing, it keeps the days set above." />} />
             }
             {settings.sync !== false && !!playlists &&
                 <Box>
