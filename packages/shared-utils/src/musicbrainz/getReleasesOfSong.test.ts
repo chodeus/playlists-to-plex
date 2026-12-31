@@ -73,7 +73,16 @@ describe('getReleasesOfSong', () => {
         });
 
         expect(await groupsOf({ spotify_id: id, duration_ms: 543_200 })).toEqual(['rg-god']);
+        expect(await groupsOf({ spotify_id: id, duration_ms: 482_000 })).toEqual(['rg-wound']);
         expect(getMock.mock.calls[0]?.[0]).toContain(`query=rid:${id}&`);
+    });
+
+    it("goes by the recording's length where a release does not say its own", async () => {
+        const release = (id: string, tracks?: object[]) => ({ id, title: id, status: 'Official', 'release-group': group(id, id), media: tracks });
+        getMock.mockResolvedValue({ data: { recordings: [{ id: 'rec', title: 'Song', length: 70_266, 'artist-credit': credit('ar'), releases: [release('no-media'), release('no-length', media())] }] } });
+
+        expect(await getReleasesOfSong(song({ isrc: 'USCH30100008', duration_ms: 252_320 }))).toEqual({ recordingIds: [], releases: [] });
+        expect(await groupsOf({ isrc: 'USCH30100008', duration_ms: 70_000 })).toEqual(['no-length', 'no-media']);
     });
 
     it('takes a release that shares one of the artists of the recording', async () => {

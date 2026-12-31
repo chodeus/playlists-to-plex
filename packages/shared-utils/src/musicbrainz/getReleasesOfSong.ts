@@ -34,8 +34,7 @@ export async function getReleasesOfSong(song: SlskdTrackData): Promise<{ recordi
 
     const { data } = await musicBrainzGet<{ recordings?: Recording[] }>(`https://musicbrainz.org/ws/2/recording?query=${query}&fmt=json&limit=25`);
 
-    // Labels put one ISRC on a radio edit and the album cut alike; the length tells them apart
-    const recordings = (data.recordings ?? []).filter(recording => canBeSameLength(recording.length, duration_ms) && (isMusicBrainzId(spotify_id) || isSong(recording, song)));
+    const recordings = (data.recordings ?? []).filter(recording => hasLength(recording, duration_ms) && (isMusicBrainzId(spotify_id) || isSong(recording, song)));
     const releases = recordings.flatMap(recording => (recording.releases ?? []).filter(release => isCandidate(release, recording, duration_ms)));
 
     return { recordingIds: recordings.map(({ id }) => id), releases: bestPerGroup(releases) };
@@ -59,14 +58,25 @@ function isSong({ title, 'artist-credit': credits }: Recording, { track_name, ar
     return sameNumberedTitle(title, track_name) || [...creditedNames(credits), ...otherNames].some(name => artists.some(artist => compareTitles(name, artist).similarity >= 0.8));
 }
 
+/** Whether the recording, or a release of it, has the song's length: labels put one ISRC on a radio edit and the album cut alike. */
+function hasLength(recording: Recording, durationMs?: number) {
+    return [recording.length, ...(recording.releases ?? []).flatMap(release => lengthsOn(release, recording))].some(length => canBeSameLength(length, durationMs));
+}
+
+/** The lengths a release has the recording at, which can differ from release to release; the recording's own where it does not say. */
+function lengthsOn({ media = [] }: Release, recording: Recording) {
+    // The search lists only the recording's own tracks
+    const tracks = media.flatMap(({ track = [] }) => track);
+
+    return tracks.length > 0 ? tracks.map(({ length = recording.length }) => length) : [recording.length];
+}
+
 /** Official, by an artist of the recording, and with the song at its length: a compilation by several artists has none of its artists. */
 function isCandidate(release: Release, recording: Recording, durationMs?: number) {
     const artists = new Set(recording['artist-credit']?.map(({ artist }) => artist.id));
     const sameArtist = release['artist-credit']?.some(({ artist }) => artists.has(artist.id)) ?? true;
-    // The search lists only the recording's own tracks; their length can differ from release to release
-    const tracks = (release.media ?? []).flatMap(({ track = [] }) => track);
 
-    return release.status === 'Official' && sameArtist && (tracks.length === 0 || tracks.some(({ length }) => canBeSameLength(length, durationMs)));
+    return release.status === 'Official' && sameArtist && lengthsOn(release, recording).some(length => canBeSameLength(length, durationMs));
 }
 
 /** One release per group: the artist's own albums and singles before compilations and the like, then the fewest tracks. */

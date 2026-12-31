@@ -137,10 +137,12 @@ function lists({ releases }: LidarrLookupResult, { releaseId, releaseRequired }:
     return releases.some(({ foreignReleaseId }) => !releaseRequired || foreignReleaseId === releaseId);
 }
 
-/** The song among the tracks: its recording or its title, at its length. */
+/** The song among the tracks: its recording or its title, at its length. An album can have it twice: the one with a file counts. */
 function findSong(tracks: LidarrTrack[], song: SlskdTrackData, recordingIds: string[] = []) {
-    return tracks.find(({ title, duration, foreignRecordingId }) => canBeSameLength(duration, song.duration_ms)
+    const found = tracks.filter(({ title, duration, foreignRecordingId }) => canBeSameLength(duration, song.duration_ms)
         && (recordingIds.includes(foreignRecordingId) || isSameSong(title, song.track_name)));
+
+    return found.find(({ hasFile }) => hasFile) ?? found[0];
 }
 
 /** Whether two titles name one song: edition labels do not count, but a live version is another song. */

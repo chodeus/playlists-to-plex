@@ -46,6 +46,8 @@ describe('sameNumberedTitle', () => {
         ["New Wave Hits Of The 80's, Vol. Two", 'New Wave Hits of the 80s Volume 2', true],
         ["Rock 'n' Roll Love Songs", 'Rock & Roll Love Songs', true],
         ['New Wave Hits Of The 80s', 'New Wave Club Hits of the 80s', false],
+        // Tuesday and Invasion, which both start as "second" does
+        ['Вторник', 'Вторжение', false],
         // Labels are set aside, as for sameBaseTitle
         ['White Wedding', 'White Wedding (feat. Steve Stevens) - 2001 Remaster', true],
         ['Cola', 'Cola (Robin Schulz remix)', false]

@@ -225,16 +225,19 @@ describe('syncLidarr with a song that its album cannot bring', () => {
     });
 
     // Its loaded tracks are the selected release's
-    it('has Lidarr select the release with the song on an album it has another release of', async () => {
+    it.each([
+        ['has Lidarr select the release with the song', 'without it', 'Hot in the City', ['Billy Idol']],
+        ['leaves the release that Lidarr selected', 'with the song', 'White Wedding', []]
+    ])('%s on an album it has another release of, %s', async (_case, _has, listed, selected) => {
         inLidarr('Club Hits', [track('Rapture', true)]);
-        inLidarr('Billy Idol', [track('Hot in the City', false)], { release: 'Billy Idol (US)', others: ['Billy Idol'] });
+        inLidarr('Billy Idol', [track(listed, false)], { release: 'Billy Idol (US)', others: ['Billy Idol'] });
         missing([theHits], [wedding]);
 
         await run();
 
         expect(searches).toEqual(['Billy Idol']);
-        const [, sent] = (axios.put as unknown as Mock).mock.calls.at(-1) as [string, { releases: { title: string; monitored: boolean }[] }];
-        expect(sent.releases.filter(({ monitored }) => monitored).map(({ title }) => title)).toEqual(['Billy Idol']);
+        const puts = (axios.put as unknown as Mock).mock.calls as [string, { releases: { title: string; monitored: boolean }[] }][];
+        expect(puts.flatMap(([, sent]) => sent.releases.filter(({ monitored }) => monitored).map(({ title }) => title))).toEqual(selected);
     });
 
     it('passes over a release that Lidarr has complete without the song', async () => {
@@ -249,7 +252,8 @@ describe('syncLidarr with a song that its album cannot bring', () => {
 
     it('sends nothing when Lidarr has the song on another release, which Plex then does not match', async () => {
         inLidarr('Club Hits', [track('Rapture', true)]);
-        inLidarr('Billy Idol', [track('White Wedding (Part 1)', true, 'rec-Wedding'), track('Hot in the City', false)]);
+        // Twice on the album, and only the second has a file
+        inLidarr('Billy Idol', [track('White Wedding', false, 'rec-Wedding'), track('White Wedding (Part 1)', true, 'rec-Wedding')]);
         missing([theHits], [wedding]);
 
         await run();
