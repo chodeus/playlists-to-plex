@@ -10,6 +10,7 @@ const RUSSIAN = ['перв', 'втор', 'трет', 'четв', 'пят', 'ше
 // "上巻" and "下巻" are a first and a last volume; "上を向いて歩こう" is only a title
 const NUMBER = /\p{Nd}+|[一二三四五六七八九十]+|[上中下前後后](?=[巻卷集編编篇冊册部])|(?<!\p{L})[上中下前後后상중하](?!\p{L})|\p{Script=Latin}+|\p{Script=Cyrillic}+/gu;
 const THOUSANDS = /(?<=\d)[,.](?=\d{3}(?!\d))/g;
+const CYRILLIC = /^\p{Script=Cyrillic}/u;
 const YEAR = /^(?:19|20)\d{2}$/;
 
 const placeIn = (names: string[], word: string) => String(names.indexOf(word) + 1 || '');
@@ -29,7 +30,7 @@ function numberOf(word: string) {
     if (/^\d+$/.test(word))
         return String(Number(word));
 
-    if (/^\p{Script=Cyrillic}/u.test(word))
+    if (CYRILLIC.test(word))
         return String(RUSSIAN.findIndex(start => word.startsWith(start)) + 1 || '');
 
     return /^\p{Script=Latin}/u.test(word) ? placeIn(WORDS, word) || placeIn(ROMAN, word) : chineseNumber(word);
@@ -38,6 +39,17 @@ function numberOf(word: string) {
 /** The numbers in a title, however they are written: "II", "two", "２", "二" and "2" are the same. */
 export function titleNumbers(title: string) {
     return (foldedWords(title.replace(THOUSANDS, '')).match(NUMBER) ?? []).map(word => numberOf(word)).filter(Boolean);
+}
+
+const IN_FULL: Record<string, string> = { vol: 'volume', pt: 'part' };
+
+/** The words of a title with its numbers as digits: "Hits of the 80's, Vol. Two" and "Hits Of The 80s Volume 2" are the same. */
+export function wordsWithDigits(title: string) {
+    const joined = title.replace(/&|['‘’]n['‘’]/gi, ' and ');
+    const plain = joined.replace(/['‘’]/g, '').replace(THOUSANDS, '');
+
+    // A Russian word is known by its first letters only: "Вторник" is a Tuesday, not a 2
+    return foldedWords(plain).replace(NUMBER, word => IN_FULL[word] ?? (CYRILLIC.test(word) ? word : numberOf(word) || word));
 }
 
 /** Whether the first list has a number more often than the second. */

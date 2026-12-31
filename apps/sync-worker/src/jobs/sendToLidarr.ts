@@ -99,8 +99,10 @@ function onePerArtist(albums: ResolvedAlbum[]) {
 const failed = (error: unknown): AddOrMonitorOutcome => ({ result: 'failed', ok: false, message: error instanceof Error ? error.message : 'Unknown error' });
 
 /** Finishes the album's log, and its row on the "Not in MusicBrainz" list. */
-async function finish({ album, albumLog }: ResolvedAlbum, outcome: AddOrMonitorOutcome) {
-    const { ok, result, message } = await updateListing(album, outcome).then(() => outcome, failed);
+async function finish(item: ResolvedAlbum, outcome: AddOrMonitorOutcome) {
+    const { album, albumLog } = item;
+    // Another release sent for a song says nothing about the song's own album, which keeps its row
+    const { ok, result, message } = albumLog.for_song ? outcome : await updateListing(album, outcome).then(() => outcome, failed);
 
     albumLog.status = ok ? 'success' : 'error';
     if (result === 'not_found')

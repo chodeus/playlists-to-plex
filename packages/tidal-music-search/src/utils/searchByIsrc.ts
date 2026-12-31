@@ -1,6 +1,6 @@
 import { compareTitles } from "@spotify-to-plex/music-search/utils/compareTitles";
+import { plainIsrc } from "@spotify-to-plex/shared-utils/music/plainIsrc";
 import { TidalMusicSearchTrack } from "../types/TidalMusicSearchTrack";
-import { plainIsrc } from "./plainIsrc";
 import { getTracks } from "./tidal/getTracks";
 
 /** Every copy that Tidal has under this ISRC, those on the wanted album first. */

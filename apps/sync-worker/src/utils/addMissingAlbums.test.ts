@@ -25,7 +25,7 @@ const state = () => ({
     p1: { synced_at: 1, songs: 9, found: 7, missing: { spotify: [NO_ALBUM, LISTED], tidal: [], lidarr: [OTHER_ALBUM], slskd: [SONG, OTHER] } },
     p2: { synced_at: 2, missing: { spotify: [NO_ALBUM], tidal: [], lidarr: [], slskd: [SONG, { ...SONG, spotify_id: LISTENBRAINZ }] } }
 });
-const found = () => Response.json({ tracks: [{ id: NO_ALBUM, duration_ms: 212_000, album: { id: ALBUM_ID, name: 'Until Now', artists: [{ name: 'Swedish House Mafia' }] } }] });
+const found = () => Response.json({ tracks: [{ id: NO_ALBUM, duration_ms: 212_000, external_ids: { isrc: 'GBAAA1100001' }, album: { id: ALBUM_ID, name: 'Until Now', artists: [{ name: 'Swedish House Mafia' }] } }] });
 
 beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), 'missing-albums-'));
@@ -55,9 +55,9 @@ afterEach(() => {
 });
 
 describe('addMissingAlbums', () => {
-    it("lists the album of a song that came without one, for Lidarr and on the song, and asks Spotify only for Spotify's songs", async () => {
+    it("lists the album of a song that came without one, for Lidarr and on the song with its ISRC, and asks Spotify only for Spotify's songs", async () => {
         const album = { artist_name: 'Swedish House Mafia', album_name: 'Until Now', spotify_album_id: ALBUM_ID };
-        const song = { ...SONG, album_name: 'Until Now', spotify_album_id: ALBUM_ID };
+        const song = { ...SONG, album_name: 'Until Now', spotify_album_id: ALBUM_ID, isrc: 'GBAAA1100001' };
 
         await addMissingAlbums();
 

@@ -41,26 +41,21 @@ export async function monitorAndSearchAlbum(
         if (refusal)
             return await refuse(refusal, existingAlbum.id, baseUrl, apiKey);
 
-        // Lidarr holds every track of its chosen release, so a search would only re-download it as an "upgrade"
-        if (isComplete(existingAlbum)) {
-            return {
-                success: true,
-                message: 'Album complete in Lidarr, not searched'
-            };
-        }
-
+        const complete = isComplete(existingAlbum);
+        // Of a complete album only a release no other will do for is pinned: an upgrade could bring the original in its place
         const pin = release && releaseChange(existingAlbum, release);
         if (await wouldBeUndone(pin, existingAlbum, lidarrUrl, apiKey))
             return { success: false, ...NOT_LOADED };
 
-        if (!existingAlbum.monitored || pin?.change) {
+        const startMonitoring = !complete && !existingAlbum.monitored;
+        if (startMonitoring || pin?.change) {
             const updateUrl = `${baseUrl}/api/v1/album/${existingAlbum.id}`;
 
             await withRetry(
                 () => axios.put(updateUrl, {
                     ...existingAlbum,
                     ...pin?.change,
-                    monitored: true
+                    monitored: startMonitoring || existingAlbum.monitored
                 }, {
                     headers: {
                         'X-Api-Key': apiKey,
@@ -69,6 +64,14 @@ export async function monitorAndSearchAlbum(
                     timeout: LIDARR_TIMEOUT_MS
                 })
             );
+        }
+
+        // Lidarr holds every track of its chosen release, so a search would only re-download it as an "upgrade"
+        if (complete) {
+            return {
+                success: true,
+                message: ['Album complete in Lidarr', pin?.note, 'not searched'].filter(Boolean).join(', ')
+            };
         }
 
         // Trigger album search to start download
@@ -119,6 +122,11 @@ async function sendCommand(baseUrl: string, apiKey: string, command: { name: str
 
 function isComplete({ statistics }: LidarrAlbum) {
     return !!statistics && statistics.totalTrackCount > 0 && statistics.trackFileCount >= statistics.totalTrackCount;
+}
+
+/** Whether Lidarr keeps the release it has of the album, so that it is not searched for this one: it is complete, or held to another. */
+export function isSettled(album: LidarrAlbum, release: SpotifyRelease | undefined) {
+    return isComplete(album) || !!refusalFor(album, release)?.heldRelease;
 }
 
 const heldBy = (album: LidarrAlbum, selected: LidarrRelease): Refusal => ({

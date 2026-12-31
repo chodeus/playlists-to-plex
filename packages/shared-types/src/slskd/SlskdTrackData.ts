@@ -11,4 +11,6 @@ export type SlskdTrackData = {
     spotify_album_id?: string;
     // What a candidate file's length is checked against; absent in lists written before it was added
     duration_ms?: number;
+    // What another release with the same recording is found by; absent when the source gave none, and in lists written before it was added
+    isrc?: string;
 };

@@ -1,5 +1,6 @@
 import { getIsrcCache, IsrcRecording } from '../cache/getIsrcCache';
 import { musicBrainzGet } from '../lidarr/utils/musicBrainzGet';
+import { plainIsrc } from '../music/plainIsrc';
 
 type MusicBrainzRecording = {
     id: string;
@@ -22,10 +23,13 @@ export type IsrcLookup =
     | { status: 'not-found' }
     | { status: 'unavailable' };
 
-const ISRC_PATTERN = /^[A-Z]{2}[\dA-Z]{3}\d{7}$/;
-
 // Room for one recording's length to differ between sources; a separate edit usually falls outside it
 const SAME_RECORDING_WITHIN_MS = 10_000;
+
+/** Whether two lengths can be one recording's; an unknown one can. */
+export function canBeSameLength(a?: number | null, b?: number | null) {
+    return !a || !b || Math.abs(a - b) <= SAME_RECORDING_WITHIN_MS;
+}
 
 function toRecording(recording: MusicBrainzRecording): IsrcRecording {
     const releases = recording.releases ?? [];
@@ -44,7 +48,7 @@ function toRecording(recording: MusicBrainzRecording): IsrcRecording {
 
 // Labels put one ISRC on a radio edit and the album cut alike; the length tells them apart
 function toLookup(recordings: IsrcRecording[], durationMs?: number): IsrcLookup {
-    const fitting = recordings.filter(recording => !recording.length || !durationMs || Math.abs(recording.length - durationMs) <= SAME_RECORDING_WITHIN_MS);
+    const fitting = recordings.filter(recording => canBeSameLength(recording.length, durationMs));
     const trackIds = [...new Set(fitting.flatMap(recording => recording.track_ids))];
     const releaseTitles = [...new Set(fitting.flatMap(recording => recording.release_titles))];
 
@@ -55,8 +59,8 @@ function toLookup(recordings: IsrcRecording[], durationMs?: number): IsrcLookup 
 
 /** Track ids and release titles for the recordings carrying this ISRC whose length fits `durationMs`. */
 export async function getMusicBrainzTrackIdsByIsrc(isrc: string, durationMs?: number): Promise<IsrcLookup> {
-    const normalized = isrc.trim().toUpperCase();
-    if (!ISRC_PATTERN.test(normalized))
+    const normalized = plainIsrc(isrc);
+    if (!normalized)
         return { status: 'not-found' };
 
     const cache = getIsrcCache();

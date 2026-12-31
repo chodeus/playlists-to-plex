@@ -35,10 +35,10 @@ describe('missingListsFor', () => {
     });
 
     // The slskd job checks a file's length against it, where the match filters ask for that
-    it('keeps the track length for slskd', async () => {
-        const result = await missingListsFor([track('a', { duration_ms: 200_000 })]);
+    it('keeps the track length for slskd, and its ISRC for the Lidarr job', async () => {
+        const result = await missingListsFor([track('a', { duration_ms: 200_000, isrc: 'USCH30100008' })]);
 
-        expect(result.slskd[0]).toMatchObject({ duration_ms: 200_000 });
+        expect(result.slskd[0]).toMatchObject({ duration_ms: 200_000, isrc: 'USCH30100008' });
     });
 
     it('sends a local file to Lidarr only, and a track with no known album to the track lists only', async () => {
@@ -57,13 +57,13 @@ describe('underLastAlbum', () => {
     const lastWith = (albumId?: string) => [
         lists({ slskd: [slskd(OTHER_SPOTIFY_ID, 'Song', OTHER_SPOTIFY_ID)], lidarr: [album('Other', OTHER_SPOTIFY_ID)] }),
         lists({ slskd: [slskd(SPOTIFY_ID, 'Song', 'unknown')] }),
-        lists({ slskd: [{ ...slskd(SPOTIFY_ID), spotify_album_id: albumId }], lidarr: albumId ? [{ ...album('Listed', albumId), artist_name: 'Band' }] : [] })
+        lists({ slskd: [{ ...slskd(SPOTIFY_ID), spotify_album_id: albumId, isrc: 'USCH30100008' }], lidarr: albumId ? [{ ...album('Listed', albumId), artist_name: 'Band' }] : [] })
     ];
 
-    it('puts a track with no known album under the album of its last listing in any playlist', () => {
+    it('puts a track with no known album under the album of its last listing in any playlist, with its ISRC', () => {
         const albumId = '6s84u2TUpR3wdUv4NgKA2j';
 
-        expect(underLastAlbum(limited, lastWith(albumId))).toEqual({ ...limited, album: 'Listed', album_id: albumId, album_artist: 'Band' });
+        expect(underLastAlbum(limited, lastWith(albumId))).toEqual({ ...limited, album: 'Listed', album_id: albumId, album_artist: 'Band', isrc: 'USCH30100008' });
     });
 
     it('leaves a track whose album is known as it is, whatever its last listing says', () => {

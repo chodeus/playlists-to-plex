@@ -6,7 +6,7 @@ import type { MusicBrainzLookup } from '@spotify-to-plex/shared-types/musicbrain
 import { LIDARR_TIMEOUT_MS } from './utils/lidarrTimeout';
 import { withRetry } from './utils/withRetry';
 import { getLidarrAlbum } from './getLidarrAlbum';
-import { monitorAndSearchAlbum, RELEASE_NOT_LISTED_MESSAGE } from './monitorAndSearchAlbum';
+import { monitorAndSearchAlbum, RELEASE_NOT_LISTED_MESSAGE, type SpotifyRelease } from './monitorAndSearchAlbum';
 import { waitForRefreshes } from './waitForRefreshes';
 import { getReleaseStatus, getReleasesWithoutStatus } from '../musicbrainz/getReleasesWithoutStatus';
 
@@ -68,14 +68,17 @@ export async function addToLidarr(lidarrAlbum: LidarrLookupResult, found: FoundR
     return { ...added, ok: added.result === 'added' || added.result === 'existing' };
 }
 
-/** Monitor the album and search. With pinning on, the store's release is pinned where Lidarr can; without a release no other will do for, nothing is searched. */
-export async function pinAndSearch(lidarrAlbum: LidarrLookupResult, found: FoundRelease, settings: LidarrAddSettings, apiKey: string, result: AddOrMonitorOutcome['result']): Promise<AddOrMonitorOutcome> {
+/** The release found, as Lidarr is asked for it; undefined when none was. */
+export function wantedRelease({ releaseId, releaseRequired }: FoundRelease, { pin_spotify_release }: LidarrAddSettings): SpotifyRelease | undefined {
     // Off by default: the download comes from slskd, Deezer or Tidal, not Spotify, and a pin to
     // the store's edition makes Lidarr refuse the same album in another edition
-    const release = found.releaseId ? { id: found.releaseId, pin: !!settings.pin_spotify_release, required: !!found.releaseRequired } : undefined;
+    return releaseId ? { id: releaseId, pin: !!pin_spotify_release, required: !!releaseRequired } : undefined;
+}
 
+/** Monitor the album and search. With pinning on, the store's release is pinned where Lidarr can; without a release no other will do for, nothing is searched. */
+export async function pinAndSearch(lidarrAlbum: LidarrLookupResult, found: FoundRelease, settings: LidarrAddSettings, apiKey: string, result: AddOrMonitorOutcome['result']): Promise<AddOrMonitorOutcome> {
     // Its own read decides the pin and says what happened, even if the wait gave up just before Lidarr finished
-    const outcome = await monitorAndSearchAlbum(lidarrAlbum.foreignAlbumId, settings.url, apiKey, release);
+    const outcome = await monitorAndSearchAlbum(lidarrAlbum.foreignAlbumId, settings.url, apiKey, wantedRelease(found, settings));
 
     return { result, ok: outcome.success, message: outcome.message, ...await refusedListing(outcome, lidarrAlbum.foreignAlbumId, found.releaseId) };
 }

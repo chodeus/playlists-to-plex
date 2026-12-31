@@ -2,7 +2,7 @@ import { MusicBrainzTextSearchResponse } from '@spotify-to-plex/shared-types/mus
 import { MusicBrainzReleaseSearchResponse } from '@spotify-to-plex/shared-types/musicbrainz/MusicBrainzReleaseSearchResponse';
 import { MusicBrainzLookup } from '@spotify-to-plex/shared-types/musicbrainz/MusicBrainzLookup';
 import { albumBaseTitle, onlyOneIsRemix } from '../music/albumBaseTitle';
-import { areOtherEditions, needsThisRelease, sameBaseTitle, sameFullTitle } from '../music/isOtherRecording';
+import { areOtherEditions, needsThisRelease, sameBaseTitle, sameFullTitle, sameNumberedTitle } from '../music/isOtherRecording';
 import { musicBrainzGet } from './utils/musicBrainzGet';
 import { creditedNames, validateMusicBrainzMatch } from './validateMusicBrainzMatch';
 
@@ -77,7 +77,12 @@ function isAlbum(candidate: Candidate, artistName: string, albumName: string) {
     if (onlyOneIsRemix(title, albumName))
         return false;
 
-    return validateMusicBrainzMatch(artistName, albumName, creditedNames(candidate.credits), title, candidate.secondaryTypes ?? []);
+    const names = creditedNames(candidate.credits);
+    // All compilations by several artists share this one, so a near title is another one: "New Wave Hits Of The 80s" is not "New Wave Club Hits of the 80s"
+    if (names.includes('Various Artists') && !sameNumberedTitle(title, albumName))
+        return false;
+
+    return validateMusicBrainzMatch(artistName, albumName, names, title, candidate.secondaryTypes ?? []);
 }
 
 const artistIds = ({ credits = [] }: Candidate) => credits.map(credit => credit.artist?.id);

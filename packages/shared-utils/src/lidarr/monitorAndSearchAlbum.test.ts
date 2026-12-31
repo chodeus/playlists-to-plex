@@ -260,11 +260,24 @@ describe('monitorAndSearchAlbum', () => {
             expect(outcome).toEqual({ success: false, ...refusal });
         });
 
-        it('counts as complete when Lidarr holds every track of it', async () => {
-            lidarrHas({ ...emptyCola, releases: remixSelected, statistics: { trackFileCount: 2, totalTrackCount: 2 } });
+        // With any release allowed, Lidarr would import the original as an upgrade
+        it.each([true, false])('is pinned without a search when Lidarr holds every track of it, monitored: %s', async monitored => {
+            lidarrHas({ ...emptyCola, monitored, releases: remixSelected, statistics: { trackFileCount: 2, totalTrackCount: 2 } });
 
             const outcome = await monitorAndSearchAlbum('rg-1', 'http://lidarr:8686', 'key', required('rel-remix'));
 
+            expect(putMock.mock.calls.map(([, album]) => album)).toEqual([expect.objectContaining({ monitored, anyReleaseOk: false, releases: remixSelected })]);
+            expect(searched()).toBe(false);
+            expect(outcome).toEqual({ success: true, message: 'Album complete in Lidarr, the wanted release selected, not searched' });
+        });
+
+        it('is left alone once it is complete and pinned', async () => {
+            lidarrHas({ ...emptyCola, anyReleaseOk: false, releases: remixSelected, statistics: { trackFileCount: 2, totalTrackCount: 2 } });
+
+            const outcome = await monitorAndSearchAlbum('rg-1', 'http://lidarr:8686', 'key', required('rel-remix'));
+
+            expect(putMock).not.toHaveBeenCalled();
+            expect(searched()).toBe(false);
             expect(outcome).toEqual({ success: true, message: 'Album complete in Lidarr, not searched' });
         });
 

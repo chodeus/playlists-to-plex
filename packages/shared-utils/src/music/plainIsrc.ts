@@ -1,4 +1,4 @@
-/** An ISRC in capitals without dashes; nothing for text that is not one, which Tidal refuses. */
+/** An ISRC in capitals without dashes; nothing for text that is not one. */
 export function plainIsrc(isrc = '') {
     const plain = isrc.replace(/[\s-]/g, '').toUpperCase();
 
