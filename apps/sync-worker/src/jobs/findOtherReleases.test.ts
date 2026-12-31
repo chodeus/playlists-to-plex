@@ -336,15 +336,28 @@ describe('syncLidarr with a song that its album cannot bring', () => {
         expect(searches).toEqual(['Billy Idol']);
     });
 
-    it("does not take another act's album of the same name for the song's own album", async () => {
+    // In the second case the lists keep the album's Spotify id, with the release that the song is listed under
+    it.each([[0], [1]])("does not take another act's album of the same name for the song's own album, listed %d more times", async times => {
         const [own, other] = ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222'] as const;
+        const listed = [own, SINGLE].slice(0, times + 1).map(id => ({ id, name: 'Greatest Hits', group: 'rg-Greatest Hits' }));
         inLidarr('Club Hits', [track('Rapture', true)]);
-        missing([{ id: other, name: 'Greatest Hits', group: 'rg-Club Hits' }, { id: own, name: 'Greatest Hits', group: 'rg-Greatest Hits' }], [{ ...song('s1', 'White Wedding', own, WEDDING), album_name: 'Greatest Hits' }]);
-        write('missing_tracks_lidarr.json', (read('missing_tracks_lidarr.json') as { spotify_album_id: string }[]).map(album => ({ ...album, artist_name: album.spotify_album_id === own ? 'Artist' : 'Another Act' })));
+        missing([{ id: other, name: 'Greatest Hits', group: 'rg-Club Hits' }, ...listed], [{ ...song('s1', 'White Wedding', own, WEDDING), album_name: 'Greatest Hits' }]);
+        write('missing_tracks_lidarr.json', (read('missing_tracks_lidarr.json') as { spotify_album_id: string }[]).map(album => ({ ...album, artist_name: album.spotify_album_id === other ? 'Another Act' : 'Artist' })));
 
         await run();
 
         expect(searches).toEqual(['Greatest Hits']);
+    });
+
+    it("goes by the album's name for a song listed without an album id", async () => {
+        inLidarr('Club Hits', [track('Rapture', true)]);
+        missing([theHits], [{ ...wedding, spotify_album_id: undefined }]);
+        await run();
+        expect(asked).toEqual([]);
+
+        missing([theHits], [{ ...wedding, spotify_album_id: undefined, album_name: 'Club Hits' }]);
+        await run();
+        expect(searches).toEqual(['Billy Idol']);
     });
 
     it("looks further when Lidarr does not have the release that the song's own album requires", async () => {

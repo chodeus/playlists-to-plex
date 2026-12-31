@@ -10,7 +10,6 @@ import { albumEdition } from "@spotify-to-plex/shared-utils/music/albumBaseTitle
 import { sameNumberedTitle } from "@spotify-to-plex/shared-utils/music/isOtherRecording";
 import { canBeSameLength } from "@spotify-to-plex/shared-utils/musicbrainz/getMusicBrainzTrackIdsByIsrc";
 import { getReleasesOfSong, type SongRelease } from "@spotify-to-plex/shared-utils/musicbrainz/getReleasesOfSong";
-import { isSpotifyId } from "@spotify-to-plex/shared-utils/sources/ids";
 import type { AskMusicBrainz } from "../utils/patientMusicBrainz";
 import { PLAYLISTS_STATE_FILE, readSyncState } from "../utils/syncState";
 import { updateSyncTypeProgress } from "../utils/updateSyncTypeProgress";
@@ -65,12 +64,9 @@ function missingPlaylistSongs() {
 
 /** The albums the song was listed under: by id, else by name, as the lists keep one id of an album that other sources list under several. */
 function ownAlbumsOf({ spotify_album_id: id, album_name }: SlskdTrackData, albums: OwnAlbum[]) {
-    if (!id)
-        return [];
+    const byId = albums.filter(({ album }) => !!id && [album.spotify_album_id, album.musicbrainz_release_id].includes(id));
 
-    const byId = albums.filter(({ album }) => id === album.spotify_album_id || id === album.musicbrainz_release_id);
-
-    return byId.length > 0 || isSpotifyId(id) ? byId : albums.filter(({ album }) => album_name === album.album_name);
+    return byId.length > 0 ? byId : albums.filter(({ album }) => album_name === album.album_name);
 }
 
 /** What to send for the song; undefined when its own album is searched, when Lidarr has the song or searches it on another release, and when no release is left. */

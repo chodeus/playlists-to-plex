@@ -78,7 +78,7 @@ function isAlbum(candidate: Candidate, artistName: string, albumName: string) {
         return false;
 
     const names = creditedNames(candidate.credits);
-    // Every compilation has this artist, so a near title is another one: "New Wave Hits Of The 80s" is not "New Wave Club Hits of the 80s"
+    // All compilations by several artists share this one, so a near title is another one: "New Wave Hits Of The 80s" is not "New Wave Club Hits of the 80s"
     if (names.includes('Various Artists') && !sameNumberedTitle(title, albumName))
         return false;
 

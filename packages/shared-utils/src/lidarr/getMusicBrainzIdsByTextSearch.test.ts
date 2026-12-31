@@ -135,7 +135,7 @@ describe('getMusicBrainzIdsByTextSearch', () => {
         expect(askSingle).not.toHaveBeenCalled();
     });
 
-    // Every compilation has this artist, so nothing but the title tells two of them apart
+    // All compilations by several artists share this one, so nothing but the title tells two of them apart
     it.each([
         ['New Wave Hits Of The 80s', 'New Wave Club Hits of the 80s', false],
         ["New Wave Hits Of The 80's, Vol. Two", 'New Wave Hits of the 80s, Volume 2', true]
