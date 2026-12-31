@@ -181,10 +181,14 @@ describe('syncLidarr with a song that its album cannot bring', () => {
         expect(asked).toEqual(questions);
     });
 
-    // The title alone is not the song: "Ring My Bell" is 3 minutes on one album and 8 on the other
-    it("looks further when the complete album has the song's title at another length", async () => {
-        inLidarr('Club Hits', [track('White Wedding', true, 'rec-Wedding', 482_000)]);
-        missing([theHits], [wedding]);
+    // "Ring My Bell" is 3 minutes on one album and 8 on the other
+    it.each([
+        ['at another length', 'White Wedding', track('White Wedding', true, 'rec-Wedding', 482_000)],
+        ['live', 'White Wedding', track('White Wedding (Live)', true, 'rec-live')],
+        ['not live, as the song is', 'White Wedding - Live', track('White Wedding', true, 'rec-studio')]
+    ])("looks further when the complete album has the song's title %s", async (_case, name, own) => {
+        inLidarr('Club Hits', [own]);
+        missing([theHits], [song('s1', name, HITS, WEDDING)]);
 
         await run();
 
@@ -268,6 +272,23 @@ describe('syncLidarr with a song that its album cannot bring', () => {
         expect(searches).toEqual(sent);
     });
 
+    // Lidarr holds one release per album
+    it.each([
+        ['for another song', [theHits], [wedding]],
+        ['for a playlist', [theHits, { id: SINGLE, name: 'Mixes', group: 'rg-Mixes' }], []]
+    ])('passes over an album that the run searches for another release of it %s', async (_case, albums, songs) => {
+        const [yell, mixes] = ['USCH38300011', { id: 'rg-Mixes', title: 'Mixes' }];
+        recordings[WEDDING] = recording('rec-Wedding', { ...release('Mixes'), title: 'Wedding Mixes', 'release-group': mixes });
+        recordings[yell] = recording('rec-Yell', { ...release('Yell Mixes'), 'release-group': mixes }, release('Haunted Hits', 5, ['Compilation']));
+        inLidarr('Club Hits', [track('Rapture', true)]);
+        inLidarr('Mixes', [track('White Wedding', false)], { others: ['Yell Mixes'] });
+        missing(albums, [...songs, song('s3', 'Rebel Yell', HITS, yell)]);
+
+        await run();
+
+        expect(searches.toSorted()).toEqual(['Haunted Hits', 'Mixes']);
+    });
+
     it('sends the album for the song when the run has to refuse it for its own playlist entry', async () => {
         inLidarr('Club Hits', [track('Rapture', true)]);
         missing([theHits, { id: SINGLE, name: 'Billy Idol Remixes', group: 'rg-Billy Idol' }], [wedding]);
@@ -308,7 +329,28 @@ describe('syncLidarr with a song that its album cannot bring', () => {
         const [listed, other, id] = ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', '33333333-3333-4333-8333-333333333333'] as const;
         recordings[`rid:${id}`] = recording(id, release('Billy Idol'));
         inLidarr('Club Hits', [track('Rapture', true)]);
-        missing([{ id: listed, name: 'Club Hits', group: 'rg-Club Hits' }], [{ ...song(id, 'White Wedding', other, ''), album_name: 'Club Hits' }]);
+        missing([{ id: listed, name: 'Club Hits', group: 'rg-Club Hits' }], [{ ...song(id, 'White Wedding', other, ''), artist_name: 'Artist feat. Guest', album_name: 'Club Hits' }]);
+
+        await run();
+
+        expect(searches).toEqual(['Billy Idol']);
+    });
+
+    it("does not take another act's album of the same name for the song's own album", async () => {
+        const [own, other] = ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222'] as const;
+        inLidarr('Club Hits', [track('Rapture', true)]);
+        missing([{ id: other, name: 'Greatest Hits', group: 'rg-Club Hits' }, { id: own, name: 'Greatest Hits', group: 'rg-Greatest Hits' }], [{ ...song('s1', 'White Wedding', own, WEDDING), album_name: 'Greatest Hits' }]);
+        write('missing_tracks_lidarr.json', (read('missing_tracks_lidarr.json') as { spotify_album_id: string }[]).map(album => ({ ...album, artist_name: album.spotify_album_id === own ? 'Artist' : 'Another Act' })));
+
+        await run();
+
+        expect(searches).toEqual(['Greatest Hits']);
+    });
+
+    it("looks further when Lidarr does not have the release that the song's own album requires", async () => {
+        inLidarr('Club Hits', [track('White Wedding', false)]);
+        missing([theHits], [wedding]);
+        write('album_musicbrainz_links.json', (read('album_musicbrainz_links.json') as object[]).map(link => ({ ...link, musicbrainz_release_id: 'rel-unlisted', musicbrainz_release_required: true })));
 
         await run();
 

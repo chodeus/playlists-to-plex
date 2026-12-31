@@ -35,7 +35,7 @@ function withAlbums(missing: MissingLists, albums: Map<string, TrackAlbum>): Mis
 
         lidarr.push({ artist_name: album.artist?.trim() || song.artist_name, album_name: album.name, spotify_album_id: album.id });
 
-        return { ...song, album_name: album.name, spotify_album_id: album.id, isrc: album.isrc };
+        return { ...song, album_name: album.name, spotify_album_id: album.id, isrc: song.isrc ?? album.isrc };
     });
 
     return lidarr.length === missing.lidarr.length ? undefined : { ...missing, lidarr, slskd };

@@ -6,6 +6,7 @@ import { getLidarrAlbum } from "@spotify-to-plex/shared-utils/lidarr/getLidarrAl
 import { getLidarrTracks, type LidarrTrack } from "@spotify-to-plex/shared-utils/lidarr/getLidarrTracks";
 import { lookupLidarrAlbum } from "@spotify-to-plex/shared-utils/lidarr/lookupLidarrAlbum";
 import { isSettled } from "@spotify-to-plex/shared-utils/lidarr/monitorAndSearchAlbum";
+import { albumEdition } from "@spotify-to-plex/shared-utils/music/albumBaseTitle";
 import { sameNumberedTitle } from "@spotify-to-plex/shared-utils/music/isOtherRecording";
 import { canBeSameLength } from "@spotify-to-plex/shared-utils/musicbrainz/getMusicBrainzTrackIdsByIsrc";
 import { getReleasesOfSong, type SongRelease } from "@spotify-to-plex/shared-utils/musicbrainz/getReleasesOfSong";
@@ -23,11 +24,11 @@ type Sendable = Pick<ResolvedAlbum, 'lidarrAlbum' | 'release'>;
 /** A song's own album, with what the run sends for it; nothing when MusicBrainz lacks it. */
 type OwnAlbum = { album: LidarrAlbumData } & Partial<Sendable>;
 
-/** The other releases to send for the playlists' missing songs whose own album cannot bring them: MusicBrainz lacks it, or Lidarr keeps the release it has of it. */
+/** The other releases to send for the playlists' missing songs whose own album cannot bring them: MusicBrainz lacks it, Lidarr keeps the release it has of it, or Lidarr does not know the one it needs. */
 export async function findOtherReleases(notInMusicBrainz: LidarrAlbumData[], toSend: ResolvedAlbum[], lidarr: Lidarr, askMusicBrainz: AskMusicBrainz) {
     const missing = missingPlaylistSongs();
     const ownAlbums: OwnAlbum[] = [...notInMusicBrainz.map(album => ({ album })), ...toSend];
-    const songs = ownAlbums.flatMap(own => missing.filter(song => isOn(own.album, song)).map(song => ({ song, own })));
+    const songs = missing.flatMap(song => ownAlbumsOf(song, ownAlbums).map(own => ({ song, own })));
     const found: ResolvedAlbum[] = [];
 
     for (const [i, { song, own }] of songs.entries()) {
@@ -62,13 +63,14 @@ function missingPlaylistSongs() {
     return [...new Map(songs.map(song => [song.spotify_id, song])).values()];
 }
 
-/** Whether the song was listed under the album. The lists keep one id of an album that other sources list under several. */
-function isOn(album: LidarrAlbumData, { spotify_album_id: id, artist_name, album_name }: SlskdTrackData) {
+/** The albums the song was listed under: by id, else by name, as the lists keep one id of an album that other sources list under several. */
+function ownAlbumsOf({ spotify_album_id: id, album_name }: SlskdTrackData, albums: OwnAlbum[]) {
     if (!id)
-        return false;
+        return [];
 
-    return id === album.spotify_album_id || id === album.musicbrainz_release_id
-        || (!isSpotifyId(id) && artist_name === album.artist_name && album_name === album.album_name);
+    const byId = albums.filter(({ album }) => id === album.spotify_album_id || id === album.musicbrainz_release_id);
+
+    return byId.length > 0 || isSpotifyId(id) ? byId : albums.filter(({ album }) => album_name === album.album_name);
 }
 
 /** What to send for the song; undefined when its own album is searched, when Lidarr has the song or searches it on another release, and when no release is left. */
@@ -93,14 +95,17 @@ async function findOtherRelease(song: SlskdTrackData, own: OwnAlbum, sending: Se
     return undefined;
 }
 
-/** The tracks Lidarr keeps of a song's own album: none when MusicBrainz lacks the album, undefined when the run searches it. */
+/** The tracks Lidarr has of a song's own album: none when MusicBrainz or Lidarr lacks it, undefined when the run searches it. */
 async function keptTracks({ lidarrAlbum, release }: OwnAlbum, { settings, apiKey }: Lidarr) {
     if (!lidarrAlbum || !release)
         return [];
 
     const inLidarr = lidarrAlbum.id ? await getLidarrAlbum(lidarrAlbum.foreignAlbumId, settings.url, apiKey) : null;
+    const isSearched = lists(lidarrAlbum, release) && !(inLidarr && isSettled(inLidarr, wantedRelease(release, settings)));
+    if (isSearched)
+        return;
 
-    return inLidarr && isSettled(inLidarr, wantedRelease(release, settings)) ? getLidarrTracks(inLidarr.id, settings.url, apiKey) : undefined;
+    return inLidarr ? getLidarrTracks(inLidarr.id, settings.url, apiKey) : [];
 }
 
 /** The releases that Lidarr can still search for a song; none when it has a file of the song on one of them, or the run searches one already. */
@@ -112,17 +117,23 @@ async function findCandidates(releases: SongRelease[], findIn: (tracks: LidarrTr
         const tracks = inLidarr ? await getLidarrTracks(inLidarr.id, settings.url, apiKey) : [];
         const track = findIn(tracks);
         const canSearch = (wanted: FoundRelease) => !inLidarr || !isSettled(inLidarr, wantedRelease(wanted, settings));
-        const isSearched = sending.some(item => item.lidarrAlbum.foreignAlbumId === release.groupId && lists(item.lidarrAlbum, item.release) && canSearch(item.release));
-        if (track?.hasFile || isSearched)
+        const searched = sending.filter(item => item.lidarrAlbum.foreignAlbumId === release.groupId && lists(item.lidarrAlbum, item.release) && canSearch(item.release));
+        if (track?.hasFile || searched.some(item => brings(item.release, release)))
             return [];
 
         // The release that Lidarr has selected can lack the song
         const candidate = { ...release, releaseRequired: release.releaseRequired || (tracks.length > 0 && !track) };
-        if (canSearch(candidate))
+        // Lidarr holds one release per album: one that the run searches for another release is taken
+        if (searched.length === 0 && canSearch(candidate))
             candidates.push(candidate);
     }
 
     return candidates;
+}
+
+/** Whether the search for a release of an album can bring the one wanted of it. */
+function brings(searched: FoundRelease, wanted: FoundRelease) {
+    return searched.releaseRequired ? searched.releaseId === wanted.releaseId : !wanted.releaseRequired;
 }
 
 /** Whether Lidarr's metadata has a release of the album to select: the one wanted, when no other will do. */
@@ -133,5 +144,10 @@ function lists({ releases }: LidarrLookupResult, { releaseId, releaseRequired }:
 /** The song among the tracks: its recording or its title, at its length. */
 function findSong(tracks: LidarrTrack[], song: SlskdTrackData, recordingIds: string[] = []) {
     return tracks.find(({ title, duration, foreignRecordingId }) => canBeSameLength(duration, song.duration_ms)
-        && (recordingIds.includes(foreignRecordingId) || sameNumberedTitle(title, song.track_name)));
+        && (recordingIds.includes(foreignRecordingId) || isSameSong(title, song.track_name)));
+}
+
+/** Whether two titles name one song: edition labels do not count, but a live version is another song. */
+function isSameSong(a: string, b: string) {
+    return sameNumberedTitle(a, b) && albumEdition(a).live === albumEdition(b).live;
 }

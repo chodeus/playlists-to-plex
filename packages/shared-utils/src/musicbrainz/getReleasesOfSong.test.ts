@@ -98,6 +98,16 @@ describe('getReleasesOfSong', () => {
         expect(answer.releases).toHaveLength(recordingIds.length);
     });
 
+    // As MusicBrainz answers for "KANDEN"
+    it.each([
+        ['sort name', { 'sort-name': 'Yonezu, Kenshi' }],
+        ['alias', { aliases: [{ name: '요네즈 켄시' }, { name: 'Kenshi Yonezu' }] }]
+    ])("takes a recording in another script by its artist's %s", async (_case, names) => {
+        getMock.mockResolvedValue({ data: { recordings: [{ id: 'rec', title: '感電', 'artist-credit': [{ name: '米津玄師', artist: { id: 'ar', name: '米津玄師', ...names } }] }] } });
+
+        expect(await getReleasesOfSong(song({ isrc: 'JPU902001234', artist_name: 'Kenshi Yonezu', track_name: 'KANDEN' }))).toEqual({ recordingIds: ['rec'], releases: [] });
+    });
+
     // Searched with any release, Lidarr would take the original single, without the song
     it("requires a release that is not its group's title, and prefers one that is", async () => {
         const silence = { id: 'rel-2004', title: 'Silence 2004', status: 'Official', 'track-count': 2, 'release-group': group('rg-silence', 'Silence') };

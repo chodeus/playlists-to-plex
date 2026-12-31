@@ -7,7 +7,7 @@ import { plainIsrc } from '../music/plainIsrc';
 import { isMusicBrainzId } from '../sources/ids';
 import { canBeSameLength } from './getMusicBrainzTrackIdsByIsrc';
 
-type Credits = { name?: string; artist: { id: string; name?: string } }[];
+type Credits = { name?: string; artist: { id: string; name?: string; 'sort-name'?: string; aliases?: { name: string }[] } }[];
 
 type Release = {
     id: string;
@@ -35,7 +35,7 @@ export async function getReleasesOfSong(song: SlskdTrackData): Promise<{ recordi
     const { data } = await musicBrainzGet<{ recordings?: Recording[] }>(`https://musicbrainz.org/ws/2/recording?query=${query}&fmt=json&limit=25`);
 
     // Labels put one ISRC on a radio edit and the album cut alike; the length tells them apart
-    const recordings = (data.recordings ?? []).filter(recording => canBeSameLength(recording.length, duration_ms) && isSong(recording, song));
+    const recordings = (data.recordings ?? []).filter(recording => canBeSameLength(recording.length, duration_ms) && (isMusicBrainzId(spotify_id) || isSong(recording, song)));
     const releases = recordings.flatMap(recording => (recording.releases ?? []).filter(release => isCandidate(release, recording, duration_ms)));
 
     return { recordingIds: recordings.map(({ id }) => id), releases: bestPerGroup(releases) };
@@ -53,7 +53,10 @@ function recordingQuery(id: string, isrc?: string) {
 
 /** Whether the recording has the song's title or one of its artists: MusicBrainz has some ISRCs on another act's song. */
 function isSong({ title, 'artist-credit': credits }: Recording, { track_name, artist_name, artists = [artist_name] }: SlskdTrackData) {
-    return sameNumberedTitle(title, track_name) || creditedNames(credits).some(name => artists.some(artist => compareTitles(name, artist).similarity >= 0.8));
+    // The artist's own name can be in another script, such as "米津玄師" for "Kenshi Yonezu"
+    const otherNames = (credits ?? []).flatMap(({ artist }) => [artist['sort-name'] ?? '', ...(artist.aliases ?? []).map(({ name }) => name)]);
+
+    return sameNumberedTitle(title, track_name) || [...creditedNames(credits), ...otherNames].some(name => artists.some(artist => compareTitles(name, artist).similarity >= 0.8));
 }
 
 /** Official, by an artist of the recording, and with the song at its length: a compilation by several artists has none of its artists. */
