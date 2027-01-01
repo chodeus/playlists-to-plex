@@ -52,6 +52,13 @@ export function getMusicBrainzCache() {
         return !!miss && isRecentMiss(miss.cached_at)
     }
 
+    /** Removes this entry, and none saved for its album since it was read */
+    const drop = ({ spotify_album_id, cached_at }: MusicBrainzAlbumCache) => {
+        all = all.filter(item => item.spotify_album_id !== spotify_album_id || item.cached_at !== cached_at)
+
+        writeJsonFileAtomic(path, all)
+    }
+
     const addMiss = (spotifyAlbumId: string) => {
         misses = misses.filter(item => item.spotify_album_id !== spotifyAlbumId)
         misses.push({ spotify_album_id: spotifyAlbumId, cached_at: Date.now() })
@@ -115,5 +122,5 @@ export function getMusicBrainzCache() {
         writeJsonFileAtomic(path, all)
     }
 
-    return { path, all, get, add, addBatch, hasRecentMiss, addMiss }
+    return { path, all, get, add, addBatch, hasRecentMiss, addMiss, drop }
 }

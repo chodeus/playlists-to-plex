@@ -3,7 +3,7 @@ import { MusicBrainzLookup } from '@spotify-to-plex/shared-types/musicbrainz/Mus
 import { getMusicBrainzCache, isRecentMiss, type MusicBrainzAlbumCache } from '../cache/getMusicBrainzCache';
 import { musicBrainzGet } from './utils/musicBrainzGet';
 import { findReleaseByBarcode } from './findReleaseByBarcode';
-import { getMusicBrainzIdsByTextSearch } from './getMusicBrainzIdsByTextSearch';
+import { getMusicBrainzIdsByTextSearch, passesForTitle } from './getMusicBrainzIdsByTextSearch';
 import { onlyOneIsRemix } from '../music/albumBaseTitle';
 import { needsThisRelease } from '../music/isOtherRecording';
 import { getAppleMusicAlbum } from '../applemusic/getAppleMusicAlbum';
@@ -119,7 +119,7 @@ async function lookupRelease(askedId: string, storeTitle?: string): Promise<Musi
     return { status: 'found', releaseGroupId: releaseGroup.id, artistId, releaseId, releaseRequired: isRemix || needsThisRelease(releaseResponse.data, releaseGroup.title) };
 }
 
-/** What a lookup found, and Spotify's word on whether the album is a single. Not `complete` when Spotify or Apple did not answer: a search that needed it was never made. */
+/** What a lookup found, and Spotify's word on whether the album is a single. Not `complete` when Spotify or Apple did not answer, or the album came without names: a search that needed them was never made. */
 type Asked = { found: MusicBrainzLookup; complete: boolean; single?: boolean };
 
 /** By the barcode Spotify has for the album: MusicBrainz can hold that edition with no link to Spotify. */
@@ -201,7 +201,7 @@ export async function recheckMusicBrainzRelease(spotifyAlbumId: string, albumNam
     if (!cached?.musicbrainz_release_id)
         return;
 
-    const asked = await lookupAgain(cached, albumName);
+    const asked = await lookupAgain(spotifyAlbumId, cached.musicbrainz_release_id, albumName);
     if (asked.found.status === 'found')
         cacheAnswer(spotifyAlbumId, asked);
 }
@@ -211,26 +211,38 @@ export async function getMusicBrainzIds(spotifyAlbumId: string, artistName?: str
     const cache = getMusicBrainzCache();
 
     const cached = cache.get(spotifyAlbumId);
-    if (cached)
-        return isSettled(cached, options) ? fromCache(cached) : fillRelease(cached, albumName);
+    const ask = () => lookup(spotifyAlbumId, artistName, albumName, options.otherReleaseId);
+    if (cached && isSettled(cached, options))
+        return fromCache(cached);
+
+    if (cached) {
+        const releaseId = cached.musicbrainz_release_id;
+
+        return releaseId ? markRelease(cached, await lookupAgain(spotifyAlbumId, releaseId, albumName)) : replaceEntry(cached, await ask(), albumName);
+    }
 
     if (!options.recheckMiss && cache.hasRecentMiss(spotifyAlbumId))
         return { status: 'not-found' };
 
-    const { found: own, complete, single } = await lookupByAlbumId(spotifyAlbumId, albumName);
-    const other = own.status === 'not-found' && options.otherReleaseId ? await lookupByAlbumId(options.otherReleaseId, albumName) : undefined;
+    return cacheAnswer(spotifyAlbumId, await ask());
+}
+
+/** The whole lookup, with no cache: by the album's id or barcode, else by the other source's release, else by its names. */
+async function lookup(albumId: string, artistName?: string, albumName?: string, otherReleaseId?: string): Promise<Asked> {
+    const { found: own, complete, single } = await lookupByAlbumId(albumId, albumName);
+    const other = own.status === 'not-found' && otherReleaseId ? await lookupByAlbumId(otherReleaseId, albumName) : undefined;
     const direct = other?.found ?? own;
     if (direct.status !== 'not-found')
-        return cacheAnswer(spotifyAlbumId, { found: direct, complete });
+        return { found: direct, complete };
 
     // The lookup by id finding nothing is not the answer, and the norm for a Spotify
     // id - only the name search can say the release group is genuinely absent
     if (!artistName || !albumName)
-        return { status: 'not-found' };
+        return { found: direct, complete: false };
 
-    const byNames = await lookupByNames(spotifyAlbumId, artistName, albumName, single);
+    const byNames = await lookupByNames(albumId, artistName, albumName, single);
 
-    return cacheAnswer(spotifyAlbumId, { found: byNames.found, complete: complete && byNames.complete });
+    return { found: byNames.found, complete: complete && byNames.complete };
 }
 
 type Found = Extract<MusicBrainzLookup, { status: 'found' }>;
@@ -245,12 +257,12 @@ async function lookupRequiredRelease(releaseId: string, storeTitle?: string): Pr
 }
 
 /** By the album's id or barcode, else by the release it is cached with: a name search would not say whether that is another recording. */
-async function lookupAgain(cached: MusicBrainzAlbumCache, storeTitle?: string): Promise<Asked> {
-    const asked = await lookupByAlbumId(cached.spotify_album_id, storeTitle);
-    if (asked.found.status !== 'not-found' || !cached.musicbrainz_release_id)
+async function lookupAgain(albumId: string, releaseId: string, storeTitle?: string): Promise<Asked> {
+    const asked = await lookupByAlbumId(albumId, storeTitle);
+    if (asked.found.status !== 'not-found')
         return asked;
 
-    return { found: await lookupRequiredRelease(cached.musicbrainz_release_id, storeTitle), complete: asked.complete };
+    return { found: await lookupRequiredRelease(releaseId, storeTitle), complete: asked.complete };
 }
 
 function fromCache(cached: MusicBrainzAlbumCache): Found {
@@ -299,13 +311,30 @@ function cacheAnswer(albumId: string, { found, complete }: Asked): MusicBrainzLo
     return found;
 }
 
-/** An entry without its release, or cached before the release's flag was kept: MusicBrainz fills them in. */
-async function fillRelease(cached: MusicBrainzAlbumCache, storeTitle?: string): Promise<MusicBrainzLookup> {
-    const { found, complete } = await lookupAgain(cached, storeTitle);
-
-    // Left for the next run. A release with no flag cannot say whether it must be pinned; an entry without one still names the album
+/** An entry cached before its release's flag was kept: MusicBrainz says whether only that release will do. */
+function markRelease(cached: MusicBrainzAlbumCache, { found, complete }: Asked): MusicBrainzLookup {
+    // Left for the next run: a release with no flag cannot say whether it must be pinned
     if (found.status === 'unavailable')
-        return cached.musicbrainz_release_id === null ? { ...fromCache(cached), unconfirmed: true } : found;
+        return found;
 
     return cacheAnswer(cached.spotify_album_id, { found: found.status === 'found' ? found : fromCache(cached), complete });
+}
+
+/** What a new lookup makes of an entry without a release. One that finds nothing can have asked by another listing's names, so the entry goes only when its title is not the album's: an earlier version took near ones. */
+async function replaceEntry(cached: MusicBrainzAlbumCache, { found, complete }: Asked, albumName = ''): Promise<MusicBrainzLookup> {
+    const answer = complete && found.status === 'not-found'
+        ? await answered(async () => (await passesForTitle(cached.musicbrainz_release_group_id, albumName) ? fromCache(cached) : found))
+        : found;
+
+    if (answer.status === 'unavailable')
+        return cached.musicbrainz_release_id === null ? { ...fromCache(cached), unconfirmed: true } : answer;
+
+    // Without the store's word the names can lead to the album's single
+    if (!complete)
+        return fromCache(cached);
+
+    if (answer.status === 'not-found')
+        getMusicBrainzCache().drop(cached);
+
+    return cacheAnswer(cached.spotify_album_id, { found: answer, complete });
 }

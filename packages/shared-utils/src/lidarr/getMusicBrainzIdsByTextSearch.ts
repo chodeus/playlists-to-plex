@@ -37,16 +37,18 @@ function searchUrl(entity: 'release-group' | 'release', query: string) {
     return `https://musicbrainz.org/ws/2/${entity}/?query=${encodeURIComponent(query)}&fmt=json&limit=${SEARCH_LIMIT}`;
 }
 
+const fromGroup = (group: MusicBrainzTextSearchResponse['release-groups'][number]): Candidate => ({
+    releaseGroupId: group.id,
+    title: group.title,
+    credits: group['artist-credit'],
+    primaryType: group['primary-type'],
+    secondaryTypes: group['secondary-types']
+});
+
 async function searchReleaseGroups(query: string): Promise<Candidate[]> {
     const { data } = await musicBrainzGet<MusicBrainzTextSearchResponse>(searchUrl('release-group', query));
 
-    return (data['release-groups'] ?? []).map(group => ({
-        releaseGroupId: group.id,
-        title: group.title,
-        credits: group['artist-credit'],
-        primaryType: group['primary-type'],
-        secondaryTypes: group['secondary-types']
-    }));
+    return (data['release-groups'] ?? []).map(fromGroup);
 }
 
 async function searchReleases(query: string): Promise<Candidate[]> {
@@ -83,6 +85,14 @@ function isAlbum(candidate: Candidate, artistName: string, albumName: string) {
         return false;
 
     return validateMusicBrainzMatch(artistName, albumName, names, title, candidate.secondaryTypes ?? []);
+}
+
+/** Whether the group passes for an album of this title, whichever artist the album is listed under. */
+export async function passesForTitle(releaseGroupId: string, albumName: string) {
+    const { data } = await musicBrainzGet<MusicBrainzTextSearchResponse['release-groups'][number]>(`https://musicbrainz.org/ws/2/release-group/${releaseGroupId}?inc=artist-credits&fmt=json`);
+    const group = fromGroup(data);
+
+    return isAlbum(group, creditedNames(group.credits ?? [])[0] ?? '', albumName);
 }
 
 const artistIds = ({ credits = [] }: Candidate) => credits.map(credit => credit.artist?.id);

@@ -9,7 +9,7 @@ import { getMusicBrainzIdsByTextSearch } from './getMusicBrainzIdsByTextSearch';
 import { musicBrainzGet } from './utils/musicBrainzGet';
 
 vi.mock('./utils/musicBrainzGet', () => ({ musicBrainzGet: vi.fn() }));
-vi.mock('./getMusicBrainzIdsByTextSearch', () => ({ getMusicBrainzIdsByTextSearch: vi.fn() }));
+vi.mock('./getMusicBrainzIdsByTextSearch', async importOriginal => ({ ...await importOriginal<object>(), getMusicBrainzIdsByTextSearch: vi.fn() }));
 vi.mock('../spotify/getSpotifyEdition', () => ({ getSpotifyEdition: vi.fn() }));
 
 const ALBUM = '5Z9iiGl2FcIfa3BMiv6OIw';
@@ -188,13 +188,121 @@ describe('getMusicBrainzIds, for a Spotify album MusicBrainz has no link to', ()
             expect(links()).toEqual([expect.objectContaining({ musicbrainz_release_group_id: 'rg-album', musicbrainz_release_id: 'rel-digital' })]);
         });
 
-        it('keeps its album for two more weeks when the barcode leads nowhere, with no new search by names', async () => {
+        it('is searched for by its names again when the barcode leads nowhere, and keeps the album they still find for two more weeks', async () => {
             underBarcode([]);
             const { cached_at } = cached(15);
 
             expect(await lookUp()).toMatchObject({ status: 'found', releaseGroupId: 'rg-single' });
-            expect(namesMock).not.toHaveBeenCalled();
+            expect(links()).toEqual([expect.objectContaining({ musicbrainz_release_group_id: 'rg-single' })]);
             expect(links()[0].cached_at).toBeGreaterThan(cached_at + 14 * DAY);
+        });
+
+        it('moves to another album its names find now', async () => {
+            underBarcode([]);
+            cached(15);
+            namesMock.mockResolvedValue({ status: 'found', releaseGroupId: 'rg-right', artistId: 'ar-2' });
+
+            expect(await lookUp()).toMatchObject({ status: 'found', releaseGroupId: 'rg-right', artistId: 'ar-2' });
+            expect(links()).toEqual([expect.objectContaining({ spotify_album_id: ALBUM, musicbrainz_release_group_id: 'rg-right', musicbrainz_artist_id: 'ar-2' })]);
+        });
+
+        describe('that its names do not find any more', () => {
+            const NEW_WAVE = 'New Wave Hits Of The 80s';
+            const missesPath = () => join(dir, 'album_musicbrainz_misses.json');
+            const newWave = () => getMusicBrainzIds(ALBUM, 'Various Artists', NEW_WAVE);
+            /** The cached group as MusicBrainz has it now. */
+            const groupIs = (title: string, artist: string) => {
+                const others = getMock.getMockImplementation();
+                getMock.mockImplementation(async (url: string) => {
+                    if (!url.includes('/release-group/rg-single?'))
+                        return others?.(url);
+
+                    return { data: { id: 'rg-single', title, 'primary-type': 'Album', 'secondary-types': ['Compilation'], 'artist-credit': [{ name: artist, artist: { id: 'ar-1', name: artist, 'sort-name': artist } }] } };
+                });
+            };
+
+            beforeEach(() => {
+                underBarcode([]);
+                namesMock.mockResolvedValue({ status: 'not-found' });
+            });
+
+            it('goes when it is a compilation of a near title, and is a miss from then on', async () => {
+                groupIs('New Wave Club Hits of the 80s', 'Various Artists');
+                const other = { ...cached(15), spotify_album_id: 'other' };
+                writeFileSync(linksPath(), JSON.stringify([...links(), other]));
+
+                expect(await newWave()).toEqual({ status: 'not-found' });
+                expect(links()).toEqual([other]);
+
+                getMock.mockClear();
+                expect(await newWave()).toEqual({ status: 'not-found' });
+                expect(getMock).not.toHaveBeenCalled();
+            });
+
+            // An Apple Music playlist lists an album under each song's first artist
+            it('stays for two more weeks when its title is the album\'s, listed under another artist now', async () => {
+                groupIs('Anastacia', 'Anastacia');
+                const { cached_at } = cached(15);
+
+                expect(await getMusicBrainzIds(ALBUM, 'Another Artist', 'Anastacia')).toMatchObject({ status: 'found', releaseGroupId: 'rg-single' });
+                expect(links()).toEqual([expect.objectContaining({ musicbrainz_release_group_id: 'rg-single' })]);
+                expect(links()[0].cached_at).toBeGreaterThan(cached_at + 14 * DAY);
+            });
+
+            it.each([
+                ['stays, unconfirmed, when MusicBrainz does not say what it is', 503, { status: 'found', releaseGroupId: 'rg-single', unconfirmed: true }, 1],
+                ['goes when MusicBrainz has it no more', 404, { status: 'not-found' }, 0]
+            ])('%s', async (_case, status, answer, left) => {
+                const others = getMock.getMockImplementation();
+                getMock.mockImplementation(async (url: string) => {
+                    if (url.includes('/release-group/rg-single?'))
+                        throw answeredWith(status);
+
+                    return others?.(url);
+                });
+                cached(15);
+
+                expect(await lookUp()).toMatchObject(answer);
+                expect(links()).toHaveLength(left);
+                expect(existsSync(missesPath())).toBe(left === 0);
+            });
+
+            it('goes without the link another process saved for the album during the lookup', async () => {
+                groupIs('New Wave Club Hits of the 80s', 'Various Artists');
+                cached(15);
+                let saved;
+                namesMock.mockImplementation(async () => {
+                    saved = cached(0, { ...currentVersion, musicbrainz_release_group_id: 'rg-imported' });
+
+                    return { status: 'not-found' };
+                });
+
+                await newWave();
+
+                expect(links()).toEqual([saved]);
+            });
+        });
+
+        it.each([
+            ['another album', { status: 'found', releaseGroupId: 'rg-other', artistId: 'ar-2' }],
+            ['nothing', { status: 'not-found' }]
+        ])('keeps its album when Spotify does not answer and its names find %s: they can lead to its single', async (_case, byNames) => {
+            underBarcode([]);
+            editionMock.mockResolvedValue({ answered: false });
+            namesMock.mockResolvedValue(byNames);
+            const entry = cached(15);
+
+            expect(await lookUp()).toMatchObject({ status: 'found', releaseGroupId: 'rg-single' });
+            expect(links()).toEqual([entry]);
+        });
+
+        it('keeps its album when MusicBrainz stops answering at the search by names', async () => {
+            underBarcode([]);
+            namesMock.mockResolvedValue({ status: 'unavailable' });
+            const entry = cached(15);
+
+            expect(await lookUp()).toMatchObject({ status: 'found', releaseGroupId: 'rg-single', unconfirmed: true });
+            expect(links()).toEqual([entry]);
         });
 
         // Unconfirmed: the job waits a MusicBrainz outage out and asks once more
