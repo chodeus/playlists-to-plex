@@ -1,5 +1,18 @@
 # Changelog
 
+## [2.3.0](https://github.com/chodeus/playlists-to-plex/compare/v2.2.0...v2.3.0) (2027-01-01)
+
+
+### Features
+
+* **lidarr:** look for a playlist's song on another release when its album cannot bring it ([#219](https://github.com/chodeus/playlists-to-plex/issues/219)) ([@chodeus](https://github.com/chodeus)) ([ff0dc7d](https://github.com/chodeus/playlists-to-plex/commit/ff0dc7d6f6cbb14a597fb913c17d6ef35fd4f65b))
+
+
+### Bug Fixes
+
+* **lidarr:** remixes and same-titled singles are matched to the right album ([#217](https://github.com/chodeus/playlists-to-plex/issues/217)) ([@chodeus](https://github.com/chodeus)) ([d4ce820](https://github.com/chodeus/playlists-to-plex/commit/d4ce820f7756caf9243361ebe6529ca9ba52d04b))
+* **lidarr:** replace a wrong album match when it is looked up again ([#220](https://github.com/chodeus/playlists-to-plex/issues/220)) ([@chodeus](https://github.com/chodeus)) ([7d748e2](https://github.com/chodeus/playlists-to-plex/commit/7d748e20afb6257faf0da56520f1c860cbc3f413))
+
 ## [2.2.0](https://github.com/chodeus/playlists-to-plex/compare/v2.1.0...v2.2.0) (2026-12-30)
 
 
