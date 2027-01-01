@@ -220,12 +220,28 @@ describe('getMusicBrainzIds', () => {
             expect(links()).toEqual([expect.objectContaining({ musicbrainz_release_group_id: 'rg-url', musicbrainz_release_id: 'rel-1' })]);
         });
 
-        it('keeps its mapping, now marked as having no release, when no URL is on file', async () => {
+        it('is searched for by its names when no URL is on file, and then marked as having no release', async () => {
+            cacheHolds({});
+            musicBrainzLinks(null);
+            textSearchMock.mockResolvedValue({ status: 'found', releaseGroupId: 'rg-text', artistId: 'ar-2' });
+
+            expect(await getMusicBrainzIds(SPOTIFY_ALBUM, 'Artist', 'Album')).toMatchObject({ status: 'found', releaseGroupId: 'rg-text', artistId: 'ar-2' });
+            expect(links()).toEqual([expect.objectContaining({ musicbrainz_release_group_id: 'rg-text', musicbrainz_release_id: null })]);
+        });
+
+        it('keeps its mapping when no URL is on file and the album comes without names', async () => {
             cacheHolds({});
             musicBrainzLinks(null);
 
             expect(await getMusicBrainzIds(SPOTIFY_ALBUM)).toEqual({ status: 'found', releaseGroupId: 'rg-cached', artistId: 'ar-cached', releaseId: undefined, releaseRequired: false });
-            expect(links()[0]).toMatchObject({ musicbrainz_release_group_id: 'rg-cached', musicbrainz_release_id: null });
+            expect(links()).toEqual([expect.objectContaining({ musicbrainz_release_group_id: 'rg-cached' })]);
+        });
+
+        it('takes the release another source listed the album by before its names', async () => {
+            cacheHolds({});
+            noUrlOnFile({ title: 'Album', groupTitle: 'Album' });
+
+            expect(await getMusicBrainzIds(SPOTIFY_ALBUM, 'Artist', 'Album', { otherReleaseId: RELEASE })).toMatchObject({ status: 'found', releaseGroupId: 'rg-now' });
             expect(textSearchMock).not.toHaveBeenCalled();
         });
 

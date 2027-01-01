@@ -23,13 +23,19 @@ let dir: string;
 const listed = (id: string, name: string) => ({ spotify_album_id: id, artist_name: 'Artist', album_name: name, first_seen: 1, last_checked: 1, attempts: 1, stage: 'lidarr' });
 const readList = () => JSON.parse(readFileSync(join(dir, 'lidarr_unmapped_albums.json'), 'utf8'));
 
-// The web process writes the list while the job is looking up X, after the job has dealt with W
+// Both are listed, and the web process writes the list while the job is looking up X, after the job has dealt with W
 const duringLookupOfX = (webWrite: () => void) => {
+    writeFileSync(join(dir, 'lidarr_unmapped_albums.json'), JSON.stringify({ [W]: listed(W, 'W'), [X]: listed(X, 'X') }));
     getMock.mockImplementation(async (url: string) => {
         if (url.includes(`rg-${X}`))
             webWrite();
 
-        return { data: [] };
+        // A listed album is looked up again: MusicBrainz has each by its name alone
+        const title = /releasegroup:"(\w)"/.exec(new URL(url).searchParams.get('query') ?? '')?.[1];
+        if (!title)
+            return { data: [] };
+
+        return { data: { 'release-groups': [{ id: `rg-${title === 'W' ? W : X}`, title, 'artist-credit': [{ name: 'Artist', artist: { id: 'ar', name: 'Artist' } }] }] } };
     });
 };
 
@@ -47,7 +53,6 @@ describe('syncLidarr and the "Not in MusicBrainz" list', () => {
         writeFileSync(join(dir, 'album_musicbrainz_links.json'), JSON.stringify([W, X].map(id => (
             { spotify_album_id: id, musicbrainz_release_group_id: `rg-${id}`, musicbrainz_artist_id: 'ar', musicbrainz_release_id: null, edition_asked: true, cached_at: Date.now() }
         ))));
-        writeFileSync(join(dir, 'lidarr_unmapped_albums.json'), JSON.stringify({ [W]: listed(W, 'W'), [X]: listed(X, 'X') }));
         getMock.mockReset();
         postMock.mockReset();
         vi.spyOn(console, 'log').mockImplementation(() => { /* expected */ });
@@ -84,7 +89,6 @@ describe('syncLidarr and the "Not in MusicBrainz" list', () => {
 
         await syncLidarr();
 
-        // Lidarr's only: MusicBrainz is asked for each one's release too, as they are listed
         const lookups = getMock.mock.calls.flatMap(([url]) => /rg-\w+/.exec(String(url)) ?? []);
         expect(lookups).toEqual([`rg-${W}`, `rg-${X}`]);
         const logged = Object.values(JSON.parse(readFileSync(join(dir, 'lidarr_sync_log.json'), 'utf8')) as Record<string, { spotify_album_id: string }>);
@@ -115,7 +119,6 @@ describe('syncLidarr and the "Not in MusicBrainz" list', () => {
 
     // The first one sent keeps its pin when both are editions of one album: which one would change from run to run
     it('sends the albums in the order of the lists, though it looks up the new one first', async () => {
-        writeFileSync(join(dir, 'lidarr_unmapped_albums.json'), '{}');
         const links = JSON.parse(readFileSync(join(dir, 'album_musicbrainz_links.json'), 'utf8')) as { spotify_album_id: string }[];
         writeFileSync(join(dir, 'album_musicbrainz_links.json'), JSON.stringify(links.filter(link => link.spotify_album_id === W)));
         const release = { id: 'rel-x', title: 'X', 'release-group': { id: `rg-${X}`, title: 'X' }, 'artist-credit': [{ artist: { id: 'ar' } }] };
@@ -277,6 +280,9 @@ describe('syncLidarr and the rows of releases Lidarr cannot pin', () => {
             if (url.includes('musicbrainz.org')) {
                 if (musicBrainzDown)
                     throw notFound();
+
+                if (url.includes('/release-group/?query='))
+                    return { data: { 'release-groups': [{ id: 'rg-cola', title: 'Cola', 'artist-credit': [{ name: 'CAMELPHAT', artist: { id: 'ar', name: 'CAMELPHAT' } }] }] } };
 
                 // The remix release has no status in MusicBrainz
                 return { data: { id: 'rel-remix', title: 'Cola (Robin Schulz remix)', status: null, 'release-group': { id: 'rg-cola', title: 'Cola' }, 'artist-credit': [{ artist: { id: 'ar' } }] } };
