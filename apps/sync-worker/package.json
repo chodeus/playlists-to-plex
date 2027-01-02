@@ -44,7 +44,7 @@
         "axios": "^1.23.0",
         "mqtt": "^5.18.1",
         "node-cron": "^4.6.2",
-        "tsx": "^4.23.16"
+        "tsx": "^4.23.18"
     },
     "devDependencies": {
         "@types/node": "^26.6.12",
