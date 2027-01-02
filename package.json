@@ -5,7 +5,7 @@
         "apps/*",
         "packages/*"
     ],
-    "version": "2.3.0",
+    "version": "2.3.1",
     "description": "Sync Spotify, ListenBrainz and Apple Music playlists to Plex.",
     "keywords": [
         "plex",

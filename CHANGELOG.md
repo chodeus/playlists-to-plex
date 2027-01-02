@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.3.1](https://github.com/chodeus/playlists-to-plex/compare/v2.3.0...v2.3.1) (2027-01-02)
+
+
+### Dependencies
+
+* **deps:** update app dependencies ([#222](https://github.com/chodeus/playlists-to-plex/issues/222)) ([@renovate](https://github.com/renovate)[bot]) ([e54df0b](https://github.com/chodeus/playlists-to-plex/commit/e54df0b2b114ecb62b0e1fdc764a2af3504d6d9c))
+* **deps:** update app dependencies ([#225](https://github.com/chodeus/playlists-to-plex/issues/225)) ([@renovate](https://github.com/renovate)[bot]) ([3da86c0](https://github.com/chodeus/playlists-to-plex/commit/3da86c010658eb17641e75f7962bd911840b4d6d))
+
 ## [2.3.0](https://github.com/chodeus/playlists-to-plex/compare/v2.2.0...v2.3.0) (2027-01-01)
 
 
